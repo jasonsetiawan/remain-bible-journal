@@ -1,0 +1,224 @@
+import { z } from 'zod'
+import { db, nextNumber, yearOf, type Entry, type JournalDB, type Tick } from './db'
+import { isValidPassage } from './lib/passages'
+
+export interface JournalData {
+  entries: Entry[]
+  ticks: Tick[]
+}
+
+export interface ImportSummary {
+  added: number
+  updated: number
+  deleted: number
+  /** Edited on both devices: both versions are kept. */
+  bothEdited: number
+  ticks: number
+  /** Entries that had to take a new number. */
+  renumbered: { from: number; to: number }[]
+}
+
+// ---- Merging ----
+
+type Order = 'equal' | 'newer' | 'older' | 'concurrent'
+
+/** How `a` relates to `b`. */
+function compare(a: Entry['vv'], b: Entry['vv']): Order {
+  let ahead = false
+  let behind = false
+  for (const device of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const x = a[device] ?? 0
+    const y = b[device] ?? 0
+    if (x > y) ahead = true
+    if (x < y) behind = true
+  }
+  if (ahead && behind) return 'concurrent'
+  return ahead ? 'newer' : behind ? 'older' : 'equal'
+}
+
+const join = (a: Entry['vv'], b: Entry['vv']) => {
+  const out = { ...a }
+  for (const [device, count] of Object.entries(b)) out[device] = Math.max(out[device] ?? 0, count)
+  return out
+}
+
+/** JSON with sorted keys, so both devices compare records the same way. */
+const stable = (value: unknown) =>
+  JSON.stringify(value, (_key, v: unknown) =>
+    v && typeof v === 'object' && !Array.isArray(v)
+      ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1)))
+      : v,
+  )
+
+const writing = (e: Entry) => stable([e.title, e.date, e.passages, e.text])
+
+/** The number travels separately from the writing: the latest assignment wins. */
+function laterNumber(a: Entry, b: Entry): Pick<Entry, 'n' | 'nAt'> {
+  if (a.nAt !== b.nAt) return a.nAt > b.nAt ? { n: a.n, nAt: a.nAt } : { n: b.n, nAt: b.nAt }
+  return { n: Math.min(a.n, b.n), nAt: a.nAt }
+}
+
+/** Gives the same answer on both devices, whichever one imports. */
+function firstWins(a: Entry, b: Entry): boolean {
+  if (!a.deletedAt !== !b.deletedAt) return !a.deletedAt // writing beats a deletion
+  if (a.updatedAt !== b.updatedAt) return a.updatedAt > b.updatedAt
+  return stable(a) > stable(b)
+}
+
+function mergeEntry(mine: Entry, theirs: Entry): { entry: Entry; copy?: Entry } {
+  const number = laterNumber(mine, theirs)
+  const order = compare(mine.vv, theirs.vv)
+  if (order === 'newer' || order === 'equal') return { entry: { ...mine, ...number } }
+  if (order === 'older') return { entry: { ...theirs, ...number } }
+
+  const [winner, loser] = firstWins(mine, theirs) ? [mine, theirs] : [theirs, mine]
+  const entry = { ...winner, ...number, vv: join(mine.vv, theirs.vv) }
+  if (loser.deletedAt || writing(winner) === writing(loser)) return { entry }
+  // The copy's id comes from its edit history, so both devices create the same copy.
+  const history = Object.entries(loser.vv).sort(([a], [b]) => (a < b ? -1 : 1)).map(([d, c]) => `${d}.${c}`).join('_')
+  return { entry, copy: { ...loser, id: `${loser.id}~${history}`, conflictOf: loser.id } }
+}
+
+/** Two entries can't share a number in a year: the one written first keeps it. */
+function fixNumbers(all: Map<string, Entry>, now: number): ImportSummary['renumbered'] {
+  const live = () => [...all.values()].filter((e) => !e.deletedAt)
+  const taken = new Set<string>()
+  const moved: ImportSummary['renumbered'] = []
+  const order = live().sort((a, b) =>
+    Number(!!a.conflictOf) - Number(!!b.conflictOf) || a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))
+  const waiting = order.filter((e) => {
+    const slot = `${yearOf(e.date)}#${e.n}`
+    if (taken.has(slot)) return true
+    taken.add(slot)
+    return false
+  })
+  for (const e of waiting) {
+    const n = nextNumber(live(), yearOf(e.date))
+    moved.push({ from: e.n, to: n })
+    // Always later than the number it replaces, even if the other device's clock runs ahead.
+    all.set(e.id, { ...e, n, nAt: Math.max(now, e.nAt + 1) })
+  }
+  return moved
+}
+
+export function merge(mine: JournalData, theirs: JournalData, now = Date.now()): { changes: JournalData; summary: ImportSummary } {
+  const before = new Map(mine.entries.map((e) => [e.id, e]))
+  const all = new Map(before)
+  const summary: ImportSummary = { added: 0, updated: 0, deleted: 0, bothEdited: 0, ticks: 0, renumbered: [] }
+
+  for (const incoming of theirs.entries) {
+    const current = all.get(incoming.id)
+    if (!current) {
+      all.set(incoming.id, incoming)
+      if (!incoming.deletedAt) summary.added++
+      continue
+    }
+    const { entry, copy } = mergeEntry(current, incoming)
+    all.set(entry.id, entry)
+    if (copy && !all.has(copy.id)) all.set(copy.id, copy)
+    if (copy) summary.bothEdited++
+    else if (entry.deletedAt && !current.deletedAt) summary.deleted++
+    else if (!entry.deletedAt && writing(entry) !== writing(current)) summary.updated++
+  }
+  summary.renumbered = fixNumbers(all, now)
+
+  const myTicks = new Map(mine.ticks.map((t) => [t.id, t]))
+  const ticks = theirs.ticks.filter((t) => {
+    const current = myTicks.get(t.id)
+    if (!current || t.updatedAt > current.updatedAt) return true
+    return t.updatedAt === current.updatedAt && t.read && !current.read
+  })
+  summary.ticks = ticks.filter((t) => t.read !== (myTicks.get(t.id)?.read ?? false)).length
+
+  const entries = [...all.values()].filter((e) => {
+    const old = before.get(e.id)
+    return !old || stable(old) !== stable(e)
+  })
+  return { changes: { entries, ticks }, summary }
+}
+
+// ---- The file ----
+
+const FORMAT = 'bible-journal'
+const VERSION = 1
+
+const passage = z.object({
+  b: z.string(),
+  c1: z.number().int(),
+  c2: z.number().int(),
+  v1: z.number().int().optional(),
+  v2: z.number().int().optional(),
+}).refine(isValidPassage)
+
+const fileSchema = z.object({
+  format: z.literal(FORMAT),
+  version: z.literal(VERSION),
+  exportedAt: z.string(),
+  entries: z.array(z.object({
+    id: z.string().min(1),
+    n: z.number().int().positive(),
+    nAt: z.number(),
+    title: z.string(),
+    date: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/),
+    passages: z.array(passage),
+    text: z.string(),
+    createdAt: z.number(),
+    updatedAt: z.number(),
+    deletedAt: z.number().optional(),
+    vv: z.record(z.string(), z.number().int().nonnegative()),
+    conflictOf: z.string().optional(),
+  })),
+  ticks: z.array(z.object({
+    id: z.string().refine((id) => {
+      const [b, c, extra] = id.split('.')
+      return extra === undefined && isValidPassage({ b: b ?? '', c1: Number(c), c2: Number(c) })
+    }),
+    read: z.boolean(),
+    updatedAt: z.number(),
+  })),
+})
+
+const readAll = async (on: JournalDB): Promise<JournalData> => {
+  const [entries, ticks] = await Promise.all([on.entries.toArray(), on.ticks.toArray()])
+  return { entries, ticks }
+}
+
+export async function exportJson(on = db): Promise<string> {
+  const data = await on.transaction('r', on.entries, on.ticks, () => readAll(on))
+  return JSON.stringify(fileSchema.parse({ format: FORMAT, version: VERSION, exportedAt: new Date().toISOString(), ...data }))
+}
+
+export type FileProblem = 'not-journal' | 'newer' | 'damaged'
+
+export class FileError extends Error {
+  constructor(readonly problem: FileProblem) {
+    super(problem)
+  }
+}
+
+export function parseFile(text: string): JournalData {
+  let raw: unknown
+  try {
+    raw = JSON.parse(text)
+  } catch {
+    throw new FileError('not-journal')
+  }
+  const head = raw as { format?: unknown; version?: unknown } | null
+  if (head?.format !== FORMAT) throw new FileError('not-journal')
+  if (typeof head.version === 'number' && head.version > VERSION) throw new FileError('newer')
+  const result = fileSchema.safeParse(raw)
+  if (!result.success) throw new FileError('damaged')
+  return { entries: result.data.entries, ticks: result.data.ticks }
+}
+
+export const previewImport = async (data: JournalData, on = db) => merge(await readAll(on), data).summary
+
+/** All or nothing: if anything fails, the journal is unchanged. */
+export async function applyImport(data: JournalData, on = db): Promise<ImportSummary> {
+  return on.transaction('rw', on.entries, on.ticks, async () => {
+    const { changes, summary } = merge(await readAll(on), data)
+    await on.entries.bulkPut(changes.entries)
+    await on.ticks.bulkPut(changes.ticks)
+    return summary
+  })
+}

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dev-dist/
+test-results/
+playwright-report/
+*.local
+*.log
+
+# Journal exports are private: never commit them
+bible-journal-*.json
+bible-journal-*.txt

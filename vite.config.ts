@@ -1,0 +1,30 @@
+import react from '@vitejs/plugin-react'
+import { VitePWA } from 'vite-plugin-pwa'
+import { defineConfig } from 'vitest/config'
+
+export default defineConfig({
+  // Relative paths let the same build work locally and under a sub-folder online.
+  base: './',
+  plugins: [
+    react(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['icon.svg'],
+      workbox: { globPatterns: ['**/*.{js,css,html,png,svg}', '**/inter-latin-wght-normal*.woff2'] },
+      manifest: {
+        name: 'Bible Journal',
+        short_name: 'Journal',
+        description: 'A simple journal for your Bible reading.',
+        display: 'standalone',
+        background_color: '#050505',
+        theme_color: '#050505',
+        icons: [
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+    }),
+  ],
+  test: { include: ['tests/unit/**/*.test.ts'] },
+})

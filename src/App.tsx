@@ -1,0 +1,44 @@
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useEffect, useSyncExternalStore } from 'react'
+import { db } from './db'
+import { EntryScreen } from './screens/Entry'
+import { JournalScreen } from './screens/Journal'
+import { SyncScreen } from './screens/Sync'
+import { TrackerScreen } from './screens/Tracker'
+import { Icon, go } from './ui'
+
+const subscribe = (cb: () => void) => {
+  window.addEventListener('hashchange', cb)
+  return () => window.removeEventListener('hashchange', cb)
+}
+
+export function App() {
+  const path = useSyncExternalStore(subscribe, () => location.hash.replace(/^#/, ''))
+  const [, screen = '', arg = ''] = path.split('/')
+  const entries = useLiveQuery(() => db.entries.filter((e) => !e.deletedAt).toArray(), [])
+  const ticks = useLiveQuery(() => db.ticks.toArray(), [])
+  useEffect(() => {
+    // The braces matter: newer browsers return a promise here, which React would treat as a cleanup function.
+    void window.scrollTo(0, 0)
+  }, [path])
+
+  if (!entries || !ticks) return null
+  if (screen === 'entry') {
+    return <EntryScreen key={path} id={arg === 'new' ? undefined : decodeURIComponent(arg)} entries={entries} />
+  }
+  if (screen === 'sync') return <SyncScreen />
+
+  const tracker = screen === 'tracker'
+  return (
+    <>
+      {tracker ? <TrackerScreen entries={entries} ticks={ticks} /> : <JournalScreen entries={entries} />}
+      <div className="bottom">
+        <nav aria-label="Main">
+          <a href="#/" aria-label="Journal" aria-current={tracker ? undefined : 'page'}><Icon name="journal" size={22} />{!tracker && 'Journal'}</a>
+          <a href="#/tracker" aria-label="Tracker" aria-current={tracker ? 'page' : undefined}><Icon name="tracker" size={22} />{tracker && 'Tracker'}</a>
+        </nav>
+        <button type="button" className="add" aria-label="New entry" onClick={() => go('/entry/new')}><Icon name="plus" size={30} /></button>
+      </div>
+    </>
+  )
+}
