@@ -6,6 +6,7 @@ import { monthTitle, shortDay, today } from '../lib/dates'
 import { passageLabel } from '../lib/passages'
 import { photoIds, plainText } from '../lib/richText'
 import { Icon, RoundButton, go } from '../ui'
+import { openSearch } from './Search'
 import { StreakCalendar, StreakCard } from './Streak'
 
 export function JournalScreen({ entries }: { entries: Entry[] }) {
@@ -29,7 +30,10 @@ export function JournalScreen({ entries }: { entries: Entry[] }) {
           <h1>Journal</h1>
           <p className="muted">{count} {count === 1 ? 'entry' : 'entries'} in {year}</p>
         </div>
-        <RoundButton icon="sync" label="Export and import" onClick={() => go('/sync')} />
+        <div className="row">
+          {entries.length > 0 && <RoundButton icon="search" label="Search" onClick={openSearch} />}
+          <RoundButton icon="sync" label="Export and import" onClick={() => go('/sync')} />
+        </div>
       </header>
 
       {entries.length === 0 && (

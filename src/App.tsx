@@ -3,6 +3,7 @@ import { useEffect, useReducer, useSyncExternalStore } from 'react'
 import { cleanPhotos, db } from './db'
 import { EntryScreen } from './screens/Entry'
 import { JournalScreen } from './screens/Journal'
+import { SearchScreen } from './screens/Search'
 import { SyncScreen } from './screens/Sync'
 import { TrackerScreen } from './screens/Tracker'
 import { Icon, go } from './ui'
@@ -14,7 +15,7 @@ const subscribe = (cb: () => void) => {
 
 export function App() {
   const path = useSyncExternalStore(subscribe, () => location.hash.replace(/^#/, ''))
-  const [, screen = '', arg = '', day] = path.split('/')
+  const [, screen = '', arg = '', extra] = path.split('/')
   const entries = useLiveQuery(() => db.entries.filter((e) => !e.deletedAt).toArray(), [])
   const ticks = useLiveQuery(() => db.ticks.toArray(), [])
   // Coming back to the app the next morning should show the new day.
@@ -33,8 +34,10 @@ export function App() {
 
   if (!entries || !ticks) return null
   if (screen === 'entry') {
-    return <EntryScreen key={path} id={arg === 'new' ? undefined : decodeURIComponent(arg)} entries={entries} day={day} />
+    return <EntryScreen key={path} id={arg === 'new' ? undefined : decodeURIComponent(arg)} entries={entries}
+      day={extra} back={extra === 'search' ? '/search' : '/'} />
   }
+  if (screen === 'search') return <SearchScreen entries={entries} />
   if (screen === 'sync') return <SyncScreen />
 
   const tracker = screen === 'tracker'

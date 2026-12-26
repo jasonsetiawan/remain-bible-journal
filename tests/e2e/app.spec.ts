@@ -327,6 +327,46 @@ test('reminds you to back up after 10 entries, and Later hides it for a week', a
   await expect(card).toHaveCount(0)
 })
 
+test('search: by word, book and scripture, and returns to the results', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByText('Your first entry starts here')).toBeVisible()
+  await expect(button(page, 'Search')).toHaveCount(0)
+  await write(page, 'He washed their feet, knowing what was coming', 'Serve') // Genesis 1
+  await write(page, 'A quiet morning') // Genesis 2
+  await button(page, 'Search').click()
+  const box = page.getByLabel('Search your journal')
+  const found = page.locator('.entry')
+  await expect(box).toBeFocused()
+  await button(page, 'Genesis 2').click()
+  await expect(box).toHaveValue('Genesis')
+  await expect(found).toHaveCount(2)
+  await box.fill('gen 2')
+  await expect(found).toHaveCount(1)
+  await expect(found.locator('mark')).toHaveText('Genesis 2')
+  await box.fill('serve')
+  await expect(found).toContainText('#1 Serve')
+  await box.fill('know')
+  await expect(found.locator('mark')).toHaveText('knowing')
+
+  await found.click()
+  await editor(page).fill('Still knowing')
+  await button(page, 'Save').click()
+  await expect(box).toHaveValue('know')
+  await expect(found).toContainText('Still knowing')
+  await found.click()
+  await expect(editor(page)).toBeVisible()
+  await page.goBack()
+  await expect(box).toHaveValue('know')
+  await box.fill('sabbath')
+  await expect(page.getByText('Nothing for "sabbath"')).toBeVisible()
+  await button(page, 'Clear').click()
+  await expect(box).toBeFocused()
+  await box.fill('know')
+  await button(page, 'Back to Journal').click()
+  await button(page, 'Search').click()
+  await expect(box).toHaveValue('')
+})
+
 test('exports on one device and imports on another, fixing a shared number', async ({ browser }) => {
   const phone = await (await browser.newContext()).newPage()
   const pc = await (await browser.newContext()).newPage()
@@ -361,9 +401,9 @@ test('exports on one device and imports on another, fixing a shared number', asy
 test('fits a 320px split-screen window', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 480 })
   await write(page, 'x'.repeat(200), 'A title that is much longer than the screen')
-  for (const path of ['', 'tracker', 'sync', 'entry/new']) {
+  for (const path of ['', 'tracker', 'sync', 'search', 'entry/new']) {
     await page.goto(`/#/${path}`)
-    await expect(page.locator('h1').first()).toBeVisible()
+    await expect(page.locator(path === 'search' ? 'form' : 'h1').first()).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(320)
   }
   await button(page, 'Genesis 2').click()

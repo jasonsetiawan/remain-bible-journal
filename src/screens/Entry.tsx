@@ -22,7 +22,7 @@ function loadDraft(key: string): Draft | undefined {
 
 type Open = { kind: 'date' } | { kind: 'passage'; index: number } | { kind: 'discard' } | { kind: 'delete' }
 
-export function EntryScreen({ id, entries, day }: { id?: string; entries: Entry[]; day?: string }) {
+export function EntryScreen({ id, entries, day, back }: { id?: string; entries: Entry[]; day?: string; back: string }) {
   const entry = id ? entries.find((e) => e.id === id) : undefined
   // A new entry opened from an empty day in the calendar starts on that day, with its own draft.
   const start = day && /^\d{4}-\d\d-\d\d$/.test(day) && day < today() ? day : undefined
@@ -57,7 +57,7 @@ export function EntryScreen({ id, entries, day }: { id?: string; entries: Entry[
   const finish = () => {
     localStorage.removeItem(key)
     cleanPhotos().catch(() => { /* tried again when the app next opens */ })
-    leaveTo('/')
+    leaveTo(back)
   }
   // The editor may add an empty last line, which isn't a change.
   const compare = (d: Draft) => JSON.stringify({ ...d, text: d.text.trim() })

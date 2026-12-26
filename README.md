@@ -28,6 +28,7 @@ npm run test:e2e    # the built app, in Microsoft Edge
 - **Writing** is saved as Markdown. Entries without `format: 'md'` are older plain text.
 - **Photos** are shrunk to about 300 KB and kept apart from the text, which refers to them as `![](photo:<id>)`. Ones no entry or draft uses are deleted.
 - **The backup reminder** appears after 10 entries written on a device since its last export. "Later" hides it for a week.
+- **Search** finds entries containing every word typed (from the start of a word), or that include the scripture typed. It ignores capitals and accents.
 - **The next scripture** follows the first passage of the entry written last.
 - **The tracker** ticks a chapter once journal entries cover every verse, or when it's ticked by hand.
 - **Import** adds to the journal. If an entry was edited on both devices, both versions are kept.
@@ -37,12 +38,13 @@ npm run test:e2e    # the built app, in Microsoft Edge
 
 | Path | Contents |
 |---|---|
-| `src/screens` | Journal, entry, pickers, tracker, export and import |
+| `src/screens` | Journal, entry, search, pickers, tracker, export and import |
 | `src/db.ts` | Local database, numbering and saving |
 | `src/sync.ts` | Export file and merging |
 | `src/lib/passages.ts` | Passage labels, picking and tracker sums |
 | `src/lib/richText.ts` | Formatted text to Markdown and back |
 | `src/lib/streak.ts` | Current and longest streak |
+| `src/lib/search.ts` | Finding entries by word or scripture |
 | `src/lib/photos.ts` | Shrinking and saving a photo |
 | `src/lib/backup.ts` | When to show the backup reminder |
 | `src/data/books.ts` | Books, chapters and verse counts |
