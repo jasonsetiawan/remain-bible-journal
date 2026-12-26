@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { cleanPhotos } from '../db'
 import { shortDay, today } from '../lib/dates'
 import { FileError, applyImport, exportJson, parseFile, previewImport, type FileProblem, type ImportSummary, type JournalData } from '../sync'
 import { Icon, RoundButton, Sheet, leaveTo } from '../ui'
@@ -55,10 +56,13 @@ export function SyncScreen() {
 
   const doExport = () => run(async () => {
     const name = `bible-journal-${today()}`
+    const at = Date.now() // before reading, so nothing written meanwhile counts as exported
     const json = await exportJson()
     const shared = await share(json, name)
     if (!shared) download(json, name)
     localStorage.setItem('lastExport', today())
+    localStorage.setItem('lastExportAt', String(at))
+    localStorage.removeItem('remindAt')
     setLastExport(today())
     setMessage(shared ? 'Exported.' : `Saved ${name}.json to your downloads. Send it to your other device.`)
   })
@@ -69,6 +73,7 @@ export function SyncScreen() {
   const doImport = () => run(async () => {
     if (!pending) return
     await applyImport(pending.data)
+    cleanPhotos().catch(() => { /* tried again when the app next opens */ })
     setPending(undefined)
     setMessage('Import finished. Your journal is up to date.')
   })
@@ -83,7 +88,7 @@ export function SyncScreen() {
       {problem && <div className="alert" role="alert"><strong>{PROBLEMS[problem][0]}</strong><br />{PROBLEMS[problem][1]}</div>}
 
       <section className="card action">
-        <div><h2>Export</h2><p className="muted">Save your entries and tracker as one file, then send it to your other device.</p></div>
+        <div><h2>Export</h2><p className="muted">Save your entries, photos and tracker as one file, then send it to your other device.</p></div>
         <button type="button" className="button" onClick={() => void doExport()}><Icon name="up" /> Export journal</button>
       </section>
       <section className="card action">
@@ -100,7 +105,7 @@ export function SyncScreen() {
       <div className="notes">
         <p>Last export: {lastExport ? shortDay(lastExport) : 'not yet'}</p>
         <p>To match both devices, export and import once in each direction.</p>
-        <p>The file has no password. Anyone who opens it can read your journal.</p>
+        <p>The file has no password. Anyone who opens it can read your journal and see its photos.</p>
       </div>
 
       {pending && <ImportCheck {...pending} onImport={() => void doImport()} onClose={() => setPending(undefined)} />}
@@ -115,6 +120,7 @@ function ImportCheck({ name, summary: s, onImport, onClose }: {
     ['New entries', s.added],
     ['Updated entries', s.updated],
     ['Deleted entries', s.deleted],
+    ['New photos', s.photos],
     ['Chapters changed by hand', s.ticks],
   ] as const).filter(([, n]) => n > 0)
   // Second versions get a new number too, but are explained separately.

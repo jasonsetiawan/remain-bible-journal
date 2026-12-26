@@ -1,10 +1,15 @@
 import { z } from 'zod'
-import { db, nextNumber, yearOf, type Entry, type JournalDB, type Tick } from './db'
+import { db, nextNumber, yearOf, type Entry, type JournalDB, type Photo, type Tick } from './db'
 import { isValidPassage } from './lib/passages'
+import { photoIds } from './lib/richText'
 
-export interface JournalData {
+interface Records {
   entries: Entry[]
   ticks: Tick[]
+}
+
+export interface JournalData extends Records {
+  photos: (Photo & { thumb: string })[]
 }
 
 export interface ImportSummary {
@@ -14,6 +19,7 @@ export interface ImportSummary {
   /** Edited on both devices: both versions are kept. */
   bothEdited: number
   ticks: number
+  photos: number
   /** Entries that had to take a new number. */
   renumbered: { from: number; to: number }[]
 }
@@ -50,7 +56,7 @@ const stable = (value: unknown) =>
       : v,
   )
 
-const writing = (e: Entry) => stable([e.title, e.date, e.passages, e.text])
+const writing = (e: Entry) => stable([e.title, e.date, e.passages, e.text, e.format])
 
 /** The number travels separately from the writing: the latest assignment wins. */
 function laterNumber(a: Entry, b: Entry): Pick<Entry, 'n' | 'nAt'> {
@@ -101,10 +107,10 @@ function fixNumbers(all: Map<string, Entry>, now: number): ImportSummary['renumb
   return moved
 }
 
-export function merge(mine: JournalData, theirs: JournalData, now = Date.now()): { changes: JournalData; summary: ImportSummary } {
+export function merge(mine: Records & { photoIds: string[] }, theirs: JournalData, now = Date.now()): { changes: JournalData; summary: ImportSummary } {
   const before = new Map(mine.entries.map((e) => [e.id, e]))
   const all = new Map(before)
-  const summary: ImportSummary = { added: 0, updated: 0, deleted: 0, bothEdited: 0, ticks: 0, renumbered: [] }
+  const summary: ImportSummary = { added: 0, updated: 0, deleted: 0, bothEdited: 0, ticks: 0, photos: 0, renumbered: [] }
 
   for (const incoming of theirs.entries) {
     const current = all.get(incoming.id)
@@ -134,13 +140,19 @@ export function merge(mine: JournalData, theirs: JournalData, now = Date.now()):
     const old = before.get(e.id)
     return !old || stable(old) !== stable(e)
   })
-  return { changes: { entries, ticks }, summary }
+  // Pictures never change, so only the ones an entry uses and this device lacks are added.
+  const used = new Set([...all.values()].flatMap((e) => photoIds(e.text)))
+  const have = new Set(mine.photoIds)
+  const photos = theirs.photos.filter((p) => used.has(p.id) && !have.has(p.id))
+  summary.photos = photos.length
+  return { changes: { entries, ticks, photos }, summary }
 }
 
 // ---- The file ----
 
 const FORMAT = 'bible-journal'
-const VERSION = 1
+// 2 added formatted text and 3 added photos. Older files still open.
+const VERSION = 3
 
 const passage = z.object({
   b: z.string(),
@@ -150,9 +162,11 @@ const passage = z.object({
   v2: z.number().int().optional(),
 }).refine(isValidPassage)
 
+const picture = z.string().regex(/^data:image\/jpeg;base64,/)
+
 const fileSchema = z.object({
   format: z.literal(FORMAT),
-  version: z.literal(VERSION),
+  version: z.union([z.literal(1), z.literal(2), z.literal(VERSION)]),
   exportedAt: z.string(),
   entries: z.array(z.object({
     id: z.string().min(1),
@@ -162,6 +176,7 @@ const fileSchema = z.object({
     date: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/),
     passages: z.array(passage),
     text: z.string(),
+    format: z.literal('md').optional(),
     createdAt: z.number(),
     updatedAt: z.number(),
     deletedAt: z.number().optional(),
@@ -176,15 +191,25 @@ const fileSchema = z.object({
     read: z.boolean(),
     updatedAt: z.number(),
   })),
+  photos: z.array(z.object({ id: z.string().regex(/^[0-9a-f]{32}$/), data: picture, thumb: picture })).default([]),
 })
 
-const readAll = async (on: JournalDB): Promise<JournalData> => {
-  const [entries, ticks] = await Promise.all([on.entries.toArray(), on.ticks.toArray()])
-  return { entries, ticks }
+const readAll = async (on: JournalDB) => {
+  const [entries, ticks, photoIds] = await Promise.all([on.entries.toArray(), on.ticks.toArray(), on.photos.toCollection().primaryKeys()])
+  return { entries, ticks, photoIds }
+}
+
+async function usedPhotos(entries: Entry[], on: JournalDB): Promise<JournalData['photos']> {
+  const ids = [...new Set(entries.flatMap((e) => photoIds(e.text)))]
+  const [full, small] = await Promise.all([on.photos.bulkGet(ids), on.thumbs.bulkGet(ids)])
+  return ids.flatMap((id, i) => (full[i] && small[i] ? [{ id, data: full[i].data, thumb: small[i].data }] : []))
 }
 
 export async function exportJson(on = db): Promise<string> {
-  const data = await on.transaction('r', on.entries, on.ticks, () => readAll(on))
+  const data = await on.transaction('r', on.entries, on.ticks, on.photos, on.thumbs, async () => {
+    const { entries, ticks } = await readAll(on)
+    return { entries, ticks, photos: await usedPhotos(entries, on) }
+  })
   return JSON.stringify(fileSchema.parse({ format: FORMAT, version: VERSION, exportedAt: new Date().toISOString(), ...data }))
 }
 
@@ -208,17 +233,20 @@ export function parseFile(text: string): JournalData {
   if (typeof head.version === 'number' && head.version > VERSION) throw new FileError('newer')
   const result = fileSchema.safeParse(raw)
   if (!result.success) throw new FileError('damaged')
-  return { entries: result.data.entries, ticks: result.data.ticks }
+  const { entries, ticks, photos } = result.data
+  return { entries, ticks, photos }
 }
 
 export const previewImport = async (data: JournalData, on = db) => merge(await readAll(on), data).summary
 
 /** All or nothing: if anything fails, the journal is unchanged. */
 export async function applyImport(data: JournalData, on = db): Promise<ImportSummary> {
-  return on.transaction('rw', on.entries, on.ticks, async () => {
+  return on.transaction('rw', on.entries, on.ticks, on.photos, on.thumbs, async () => {
     const { changes, summary } = merge(await readAll(on), data)
     await on.entries.bulkPut(changes.entries)
     await on.ticks.bulkPut(changes.ticks)
+    await on.photos.bulkPut(changes.photos.map(({ id, data }) => ({ id, data })))
+    await on.thumbs.bulkPut(changes.photos.map(({ id, thumb }) => ({ id, data: thumb })))
     return summary
   })
 }

@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { useEffect, useSyncExternalStore } from 'react'
-import { db } from './db'
+import { useEffect, useReducer, useSyncExternalStore } from 'react'
+import { cleanPhotos, db } from './db'
 import { EntryScreen } from './screens/Entry'
 import { JournalScreen } from './screens/Journal'
 import { SyncScreen } from './screens/Sync'
@@ -14,9 +14,18 @@ const subscribe = (cb: () => void) => {
 
 export function App() {
   const path = useSyncExternalStore(subscribe, () => location.hash.replace(/^#/, ''))
-  const [, screen = '', arg = ''] = path.split('/')
+  const [, screen = '', arg = '', day] = path.split('/')
   const entries = useLiveQuery(() => db.entries.filter((e) => !e.deletedAt).toArray(), [])
   const ticks = useLiveQuery(() => db.ticks.toArray(), [])
+  // Coming back to the app the next morning should show the new day.
+  const [, refresh] = useReducer((n: number) => n + 1, 0)
+  useEffect(() => {
+    document.addEventListener('visibilitychange', refresh)
+    return () => document.removeEventListener('visibilitychange', refresh)
+  }, [])
+  useEffect(() => {
+    cleanPhotos().catch(() => { /* tried again next time */ })
+  }, [])
   useEffect(() => {
     // The braces matter: newer browsers return a promise here, which React would treat as a cleanup function.
     void window.scrollTo(0, 0)
@@ -24,7 +33,7 @@ export function App() {
 
   if (!entries || !ticks) return null
   if (screen === 'entry') {
-    return <EntryScreen key={path} id={arg === 'new' ? undefined : decodeURIComponent(arg)} entries={entries} />
+    return <EntryScreen key={path} id={arg === 'new' ? undefined : decodeURIComponent(arg)} entries={entries} day={day} />
   }
   if (screen === 'sync') return <SyncScreen />
 

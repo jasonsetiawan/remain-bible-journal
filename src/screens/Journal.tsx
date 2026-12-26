@@ -1,11 +1,18 @@
-import type { Entry } from '../db'
-import { yearOf } from '../db'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { useState } from 'react'
+import { db, markdownOf, yearOf, type Entry } from '../db'
+import { backupDue, lastExportAt, remindLater } from '../lib/backup'
 import { monthTitle, shortDay, today } from '../lib/dates'
 import { passageLabel } from '../lib/passages'
-import { RoundButton, go } from '../ui'
+import { photoIds, plainText } from '../lib/richText'
+import { Icon, RoundButton, go } from '../ui'
+import { StreakCalendar, StreakCard } from './Streak'
 
 export function JournalScreen({ entries }: { entries: Entry[] }) {
   const now = today()
+  const [calendar, setCalendar] = useState(false)
+  const [, setPostponed] = useState(false)
+  const due = backupDue(entries)
   const year = yearOf(now)
   const count = entries.filter((e) => yearOf(e.date) === year).length
   const months: { title: string; items: Entry[] }[] = []
@@ -34,6 +41,22 @@ export function JournalScreen({ entries }: { entries: Entry[] }) {
         </div>
       )}
 
+      {entries.length > 0 && <StreakCard entries={entries} onOpen={() => setCalendar(true)} />}
+      {calendar && <StreakCalendar entries={entries} onClose={() => setCalendar(false)} />}
+
+      {due > 0 && (
+        <section className="card reminder">
+          <div>
+            <h2>Back up your journal</h2>
+            <p className="muted">You've written {due} entries {lastExportAt() ? 'since your last export' : 'and never exported them'}. They're only on this device.</p>
+          </div>
+          <div className="pair">
+            <button type="button" className="button quiet" onClick={() => { remindLater(); setPostponed(true) }}>Later</button>
+            <button type="button" className="button" onClick={() => go('/sync')}>Export</button>
+          </div>
+        </section>
+      )}
+
       {months.map((m) => (
         <section key={m.title} className="stack">
           <h2 className="month">{m.title}</h2>
@@ -43,7 +66,7 @@ export function JournalScreen({ entries }: { entries: Entry[] }) {
                 <strong>#{e.n}{e.title && ` ${e.title}`}</strong>
                 <span className="small muted">{e.date === now ? 'Today' : shortDay(e.date)}</span>
               </span>
-              <span className="excerpt">{e.text}</span>
+              <Excerpt markdown={markdownOf(e)} />
               <span className="small muted semibold">{e.passages.map(passageLabel).join(' · ')}</span>
               {e.conflictOf && <span className="small semibold">Second version, edited on another device</span>}
             </a>
@@ -52,4 +75,21 @@ export function JournalScreen({ entries }: { entries: Entry[] }) {
       ))}
     </main>
   )
+}
+
+function Excerpt({ markdown }: { markdown: string }) {
+  const photo = photoIds(markdown)[0]
+  return (
+    <span className="entry-body">
+      <span className="excerpt">{plainText(markdown)}</span>
+      {photo && <Thumb id={photo} />}
+    </span>
+  )
+}
+
+function Thumb({ id }: { id: string }) {
+  const thumb = useLiveQuery(() => db.thumbs.get(id), [id])
+  return thumb
+    ? <img className="thumb" src={thumb.data} alt="Has a photo" />
+    : <span className="thumb" role="img" aria-label="Has a photo"><Icon name="photo" size={24} /></span>
 }

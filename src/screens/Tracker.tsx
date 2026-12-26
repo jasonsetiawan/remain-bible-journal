@@ -12,17 +12,19 @@ export function TrackerScreen({ entries, ticks }: { entries: Entry[]; ticks: Tic
     return getBook(latest?.passages[0]?.b ?? '')?.testament === 'NT' ? 1 : 0
   })
   const [openId, setOpenId] = useState<string>()
-  const [undo, setUndo] = useState<{ book: Book; ids: string[] }>()
+  const [undo, setUndo] = useState<{ book: Book; ids: string[]; read: boolean }>()
 
   const isRead = (key: string) => mine.has(key) || full.has(key)
   const readIn = (book: Book) => chapterKeys(book).filter(isRead).length
-  const markAll = (book: Book) => {
-    const ids = chapterKeys(book).filter((k) => !isRead(k))
-    setUndo({ book, ids })
-    void setTicks(ids, true)
+  // Chapters read in the journal can't be unchecked here, only the ones ticked by hand.
+  const byHand = (book: Book) => chapterKeys(book).filter((k) => mine.has(k))
+  const setAll = (book: Book, read: boolean) => {
+    const ids = read ? chapterKeys(book).filter((k) => !isRead(k)) : byHand(book)
+    setUndo({ book, ids, read })
+    void setTicks(ids, read)
   }
   const undoMark = () => {
-    if (undo) void setTicks(undo.ids, false)
+    if (undo) void setTicks(undo.ids, !undo.read)
     setUndo(undefined)
   }
   const stat = (books: Book[]) => {
@@ -73,7 +75,7 @@ export function TrackerScreen({ entries, ticks }: { entries: Entry[]; ticks: Tic
               </button>
               {/* A finished book opens instead of clearing, so one tap can't wipe it. */}
               <button type="button" className="tick" aria-label={done ? `${b.name}, all read` : `Mark all of ${b.name} as read`}
-                onClick={() => (done ? setOpenId(b.id) : markAll(b))}>
+                onClick={() => (done ? setOpenId(b.id) : setAll(b, true))}>
                 <span className={done ? 'ring done' : 'ring'}>{done && <Icon name="check" size={16} />}</span>
               </button>
             </li>
@@ -83,7 +85,7 @@ export function TrackerScreen({ entries, ticks }: { entries: Entry[]; ticks: Tic
 
       {undo && !open && (
         <div className="toast" role="status">
-          <span>{undo.book.name} marked as read</span>
+          <span>{undo.book.name} {undo.read ? 'marked as read' : 'unchecked'}</span>
           <button type="button" onClick={undoMark}>Undo</button>
         </div>
       )}
@@ -95,9 +97,11 @@ export function TrackerScreen({ entries, ticks }: { entries: Entry[]; ticks: Tic
               <h2>{open.name}</h2>
               <p className="small muted">{readIn(open)} of {open.verses.length} chapters read</p>
             </div>
-            {canUndo
-              ? <button type="button" className="pill" onClick={undoMark}>Undo</button>
-              : readIn(open) < open.verses.length && <button type="button" className="pill" onClick={() => markAll(open)}>Mark all</button>}
+            {canUndo && <button type="button" className="pill" onClick={undoMark}>Undo</button>}
+          </div>
+          <div className="pair">
+            <button type="button" className="pill grow" disabled={readIn(open) === open.verses.length} onClick={() => setAll(open, true)}>Check all</button>
+            <button type="button" className="pill grow" disabled={!byHand(open).length} onClick={() => setAll(open, false)}>Uncheck all</button>
           </div>
           <div className="grid scroll">
             {open.verses.map((_, i) => {

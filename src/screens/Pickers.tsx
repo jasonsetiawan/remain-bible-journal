@@ -1,42 +1,64 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { BOOKS, getBook } from '../data/books'
-import { MONTHS, splitDay, toDay, today } from '../lib/dates'
+import { MONTHS, WEEK, splitDay, toDay, today } from '../lib/dates'
 import { passageLabel, tapSpan, type Passage, type Span } from '../lib/passages'
 import { RoundButton, Segments, Sheet } from '../ui'
 
-export function DatePicker({ value, written, onPick, onClose }: {
-  value: string; written: Set<string>; onPick: (day: string) => void; onClose: () => void
-}) {
+interface Cell {
+  label: string
+  className?: string
+  pressed?: boolean
+  mark?: ReactNode
+  onClick: () => void
+}
+
+/** One month with arrows to move between months. Days still to come can't be tapped. */
+export function Month({ start, cell, children }: { start: string; cell: (day: string) => Cell; children?: (month: string) => ReactNode }) {
   const now = today()
-  const [{ year, month }, setView] = useState(() => splitDay(value))
+  const [{ year, month }, setView] = useState(() => splitDay(start))
   const move = (by: number) => {
     const d = new Date(year, month + by, 1)
     setView({ year: d.getFullYear(), month: d.getMonth(), date: 1 })
   }
   const lead = (new Date(year, month, 1).getDay() + 6) % 7 // weeks start on Monday
   const length = new Date(year, month + 1, 0).getDate()
-  const current = toDay(year, month, 1).slice(0, 7) >= now.slice(0, 7)
+  const key = toDay(year, month, 1).slice(0, 7)
 
   return (
-    <Sheet label="Choose a date" onClose={onClose}>
+    <>
+      {children?.(key)}
       <div className="sheet-head">
         <RoundButton icon="back" label="Previous month" onClick={() => move(-1)} />
         <h2 className="center">{MONTHS[month]} {year}</h2>
-        <RoundButton icon="forward" label="Next month" disabled={current} onClick={() => move(1)} />
+        <RoundButton icon="forward" label="Next month" disabled={key >= now.slice(0, 7)} onClick={() => move(1)} />
       </div>
       <div className="calendar">
-        {['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((d) => <span key={d} className="weekday">{d}</span>)}
+        {WEEK.map((d) => <span key={d} className="weekday">{d}</span>)}
         {Array.from({ length }, (_, i) => {
           const day = toDay(year, month, i + 1)
+          const { label, className, pressed, mark, onClick } = cell(day)
           return (
-            <button key={day} type="button" disabled={day > now} aria-pressed={day === value}
-              aria-label={`${i + 1} ${MONTHS[month]}${written.has(day) ? ', written' : ''}`}
-              style={i === 0 ? { gridColumnStart: lead + 1 } : undefined} onClick={() => onPick(day)}>
-              {i + 1}<i className={written.has(day) ? 'dot on' : 'dot'} />
-            </button>
+            <button key={day} type="button" disabled={day > now} aria-pressed={pressed} className={className}
+              aria-label={`${i + 1} ${MONTHS[month]}${label}`}
+              style={i === 0 ? { gridColumnStart: lead + 1 } : undefined} onClick={onClick}>{i + 1}{mark}</button>
           )
         })}
       </div>
+    </>
+  )
+}
+
+export function DatePicker({ value, written, onPick, onClose }: {
+  value: string; written: Set<string>; onPick: (day: string) => void; onClose: () => void
+}) {
+  return (
+    <Sheet label="Choose a date" onClose={onClose}>
+      <Month start={value} cell={(day) => ({
+        label: written.has(day) ? ', written' : '',
+        pressed: day === value,
+        mark: <i className={written.has(day) ? 'dot on' : 'dot'} />,
+        onClick: () => onPick(day),
+      })} />
       <p className="legend"><i className="dot on" /> Days you wrote</p>
     </Sheet>
   )

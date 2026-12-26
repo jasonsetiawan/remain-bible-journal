@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { JournalDB, deleteEntry, saveEntry, setTicks, suggestedPassage } from '../../src/db'
+import { JournalDB, cleanPhotos, deleteEntry, saveEntry, setTicks, suggestedPassage } from '../../src/db'
+import { notBackedUp } from '../../src/lib/backup'
 import { applyImport, exportJson, parseFile } from '../../src/sync'
 
 let phone: JournalDB
@@ -50,7 +51,7 @@ it('copies entries and ticks, and importing twice changes nothing', async () => 
   await write(phone, 'grace')
   await setTicks(['GEN.1', 'GEN.2'], true, phone)
   expect(await send(phone, pc)).toMatchObject({ added: 1, ticks: 2 })
-  expect(await send(phone, pc)).toEqual({ added: 0, updated: 0, deleted: 0, bothEdited: 0, ticks: 0, renumbered: [] })
+  expect(await send(phone, pc)).toEqual({ added: 0, updated: 0, deleted: 0, bothEdited: 0, ticks: 0, photos: 0, renumbered: [] })
   tick()
   await setTicks(['GEN.1'], false, pc)
   await send(pc, phone)
@@ -139,6 +140,43 @@ it('carries a deletion across, but writing beats a deletion', async () => {
   expect(await exportJson(pc)).not.toContain('private words')
 })
 
+it('carries photos in use, once, and cleans up the rest', async () => {
+  const [used, drafted, loose] = ['a', 'b', 'c'].map((c) => c.repeat(32)) as [string, string, string]
+  const jpeg = (s: string) => `data:image/jpeg;base64,${s}`
+  for (const id of [used, drafted, loose]) {
+    await phone.photos.add({ id, data: jpeg('full') })
+    await phone.thumbs.add({ id, data: jpeg('tiny') })
+  }
+  const entry = await write(phone, `look\n\n![](photo:${used})`)
+  await cleanPhotos(phone, () => [JSON.stringify({ text: `x\n\n![](photo:${drafted})` })])
+  expect(await phone.photos.toCollection().primaryKeys()).toEqual([used, drafted])
+
+  expect(await send(phone, pc)).toMatchObject({ added: 1, photos: 1 })
+  expect(await pc.photos.toArray()).toEqual([{ id: used, data: jpeg('full') }])
+  expect(await pc.thumbs.toArray()).toEqual([{ id: used, data: jpeg('tiny') }])
+  expect(await send(phone, pc)).toMatchObject({ updated: 0, photos: 0 })
+
+  tick()
+  await deleteEntry(entry, phone, 'phone')
+  await send(phone, pc)
+  await cleanPhotos(pc, () => [])
+  expect(await pc.photos.count() + await pc.thumbs.count()).toBe(0)
+  expect(await exportJson(phone)).not.toContain('full')
+})
+
+it('counts only entries written here since the last export', async () => {
+  await write(phone, 'before')
+  tick()
+  const exported = Date.now()
+  tick()
+  await write(phone, 'after')
+  await write(pc, 'elsewhere')
+  await send(pc, phone)
+  const entries = await phone.entries.toArray()
+  expect(notBackedUp(entries, exported, 'phone')).toBe(1)
+  expect(notBackedUp(entries, 0, 'phone')).toBe(2)
+})
+
 it('rejects wrong, damaged and newer files', async () => {
   await write(phone, 'safe')
   const good = JSON.parse(await exportJson(phone))
@@ -153,7 +191,11 @@ it('rejects wrong, damaged and newer files', async () => {
   expect(problem(good)).toBe('accepted')
   expect(problem('{oops')).toBe('not-journal')
   expect(problem('null')).toBe('not-journal')
-  expect(problem({ ...good, version: 2 })).toBe('newer')
+  expect(problem({ ...good, version: 4 })).toBe('newer')
+  expect(problem({ ...good, version: 1 })).toBe('accepted') // from before formatting
+  const { photos: _, ...before } = good
+  expect(problem({ ...before, version: 2 })).toBe('accepted') // from before photos
+  expect(problem({ ...good, photos: [{ id: 'a'.repeat(32), data: 'https://example.com/x.jpg', thumb: '' }] })).toBe('damaged')
   expect(problem({ ...good, entries: [{ id: 1 }] })).toBe('damaged')
   expect(problem({ ...good, ticks: [{ id: 'JHN.99', read: true, updatedAt: 1 }] })).toBe('damaged')
 })

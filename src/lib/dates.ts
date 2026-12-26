@@ -4,6 +4,7 @@ export const MONTHS = [
   'January', 'February', 'March', 'April', 'May', 'June',
   'July', 'August', 'September', 'October', 'November', 'December',
 ]
+export const WEEK = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 
 export function toDay(year: number, month: number, day: number): string {
@@ -18,6 +19,12 @@ export function today(): string {
 export function splitDay(day: string): { year: number; month: number; date: number } {
   const [y, m, d] = day.split('-').map(Number)
   return { year: y!, month: m! - 1, date: d! }
+}
+
+export function addDays(day: string, by: number): string {
+  const { year, month, date } = splitDay(day)
+  const d = new Date(year, month, date + by)
+  return toDay(d.getFullYear(), d.getMonth(), d.getDate())
 }
 
 /** "Fri, 25 Dec", with the year when it isn't this year. */

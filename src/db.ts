@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { nextChapter, type Passage } from './lib/passages'
+import { photoIds, plainToMarkdown } from './lib/richText'
 
 export interface Entry {
   id: string
@@ -12,6 +13,8 @@ export interface Entry {
   date: string
   passages: Passage[]
   text: string
+  /** 'md' when `text` is Markdown. Missing on entries from before formatting, which are plain text. */
+  format?: 'md'
   createdAt: number
   updatedAt: number
   /** Kept as a marker so the deletion reaches the other device. */
@@ -30,14 +33,25 @@ export interface Tick {
   updatedAt: number
 }
 
+/** Pictures never change once added. An entry's text refers to them by id. */
+export interface Photo {
+  id: string
+  /** A data: address, so it can go straight into the export file. */
+  data: string
+}
+
 export class JournalDB extends Dexie {
   entries!: EntityTable<Entry, 'id'>
   ticks!: EntityTable<Tick, 'id'>
+  photos!: EntityTable<Photo, 'id'>
+  /** Small versions, so the entry list doesn't load every full picture. */
+  thumbs!: EntityTable<Photo, 'id'>
 
   constructor(name = 'bible-journal-2') {
     super(name)
-    // Never edit a released version; add this.version(2) for changes.
+    // Never edit a released version; add this.version(3) for changes.
     this.version(1).stores({ entries: 'id', ticks: 'id' })
+    this.version(2).stores({ photos: 'id', thumbs: 'id' })
   }
 }
 
@@ -69,10 +83,14 @@ export function suggestedPassage(live: Entry[]): Passage {
   return last?.passages[0] ? nextChapter(last.passages[0]) : { b: 'GEN', c1: 1, c2: 1 }
 }
 
+/** The writing as Markdown, whenever it was written. */
+export const markdownOf = (e: Pick<Entry, 'text' | 'format'>) => (e.format === 'md' ? e.text : plainToMarkdown(e.text))
+
 export interface Draft {
   title: string
   date: string
   passages: Passage[]
+  /** Markdown */
   text: string
 }
 
@@ -96,6 +114,7 @@ export async function saveEntry(draft: Draft, id?: string, on = db, device = dev
       date: draft.date,
       passages: draft.passages,
       text: draft.text.trim(),
+      format: 'md',
       createdAt: old?.createdAt ?? now,
       updatedAt: now,
       vv: bump(old?.vv ?? {}, device),
@@ -112,6 +131,20 @@ export async function deleteEntry(id: string, on = db, device = deviceId()): Pro
     if (!old) return
     const now = Date.now()
     await on.entries.put({ ...old, title: '', text: '', passages: [], updatedAt: now, deletedAt: now, vv: bump(old.vv, device) })
+  })
+}
+
+const savedDrafts = () => Object.keys(localStorage).filter((k) => k.startsWith('draft:')).map((k) => localStorage.getItem(k) ?? '')
+
+/** Deletes pictures that no entry or unsaved draft uses any more. */
+export async function cleanPhotos(on = db, drafts = savedDrafts): Promise<void> {
+  await on.transaction('rw', on.entries, on.photos, on.thumbs, async () => {
+    const texts = (await on.entries.toArray()).map((e) => e.text)
+    const ids = await on.photos.toCollection().primaryKeys()
+    const used = new Set([...texts, ...drafts()].flatMap(photoIds))
+    const unused = ids.filter((id) => !used.has(id))
+    await on.photos.bulkDelete(unused)
+    await on.thumbs.bulkDelete(unused)
   })
 }
 

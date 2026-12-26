@@ -1,29 +1,38 @@
-import { useState } from 'react'
-import { deleteEntry, nextNumber, saveEntry, suggestedPassage, yearOf, type Draft, type Entry } from '../db'
+import { useRef, useState } from 'react'
+import { cleanPhotos, deleteEntry, markdownOf, nextNumber, saveEntry, suggestedPassage, yearOf, type Draft, type Entry } from '../db'
 import { shortDay, today } from '../lib/dates'
 import { isValidPassage, passageLabel } from '../lib/passages'
+import { photoIds, plainText, plainToMarkdown } from '../lib/richText'
 import { Icon, RoundButton, Sheet, leaveTo } from '../ui'
 import { DatePicker, PassagePicker } from './Pickers'
+import { Writing } from './Writing'
 
 // Unsaved writing is kept on the device, so a closed app or a back gesture never loses it.
 function loadDraft(key: string): Draft | undefined {
   try {
-    const d = JSON.parse(localStorage.getItem(key) ?? 'null') as Draft | null
+    const d = JSON.parse(localStorage.getItem(key) ?? 'null') as (Draft & { format?: 'md' }) | null
     if (d && typeof d.text === 'string' && typeof d.title === 'string' && /^\d{4}-\d\d-\d\d$/.test(d.date) &&
-      d.passages.length > 0 && d.passages.every(isValidPassage)) return d
+      d.passages.length > 0 && d.passages.every(isValidPassage)) {
+      const { format, ...draft } = d
+      return format === 'md' ? draft : { ...draft, text: plainToMarkdown(d.text) }
+    }
   } catch { /* an unreadable draft is ignored */ }
   return undefined
 }
 
 type Open = { kind: 'date' } | { kind: 'passage'; index: number } | { kind: 'discard' } | { kind: 'delete' }
 
-export function EntryScreen({ id, entries }: { id?: string; entries: Entry[] }) {
+export function EntryScreen({ id, entries, day }: { id?: string; entries: Entry[]; day?: string }) {
   const entry = id ? entries.find((e) => e.id === id) : undefined
-  const key = `draft:${id ?? 'new'}`
+  // A new entry opened from an empty day in the calendar starts on that day, with its own draft.
+  const start = day && /^\d{4}-\d\d-\d\d$/.test(day) && day < today() ? day : undefined
+  const key = `draft:${id ?? (start ? `new:${start}` : 'new')}`
   const [original] = useState<Draft>(() => entry
-    ? { title: entry.title, date: entry.date, passages: entry.passages, text: entry.text }
-    : { title: '', date: today(), passages: [suggestedPassage(entries)], text: '' })
+    ? { title: entry.title, date: entry.date, passages: entry.passages, text: markdownOf(entry) }
+    : { title: '', date: start ?? today(), passages: [suggestedPassage(entries)], text: '' })
   const [draft, setDraft] = useState<Draft>(() => loadDraft(key) ?? original)
+  // The editor can report a change before the screen redraws, so changes build on this.
+  const latest = useRef(draft)
   const [open, setOpen] = useState<Open>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -38,19 +47,24 @@ export function EntryScreen({ id, entries }: { id?: string; entries: Entry[] }) 
   }
 
   const change = (part: Partial<Draft>) => {
-    const next = { ...draft, ...part }
+    const next = { ...latest.current, ...part }
+    latest.current = next
     setDraft(next)
     try {
-      localStorage.setItem(key, JSON.stringify(next))
+      localStorage.setItem(key, JSON.stringify({ ...next, format: 'md' }))
     } catch { /* storage is full; Save still works */ }
   }
   const finish = () => {
     localStorage.removeItem(key)
+    cleanPhotos().catch(() => { /* tried again when the app next opens */ })
     leaveTo('/')
   }
-  const changed = JSON.stringify(draft) !== JSON.stringify(original)
+  // The editor may add an empty last line, which isn't a change.
+  const compare = (d: Draft) => JSON.stringify({ ...d, text: d.text.trim() })
+  const changed = compare(draft) !== compare(original)
+  const blank = !plainText(draft.text) && !photoIds(draft.text).length
   // A new entry is only worth asking about once something has been typed.
-  const dirty = id ? changed : !!(draft.text.trim() || draft.title.trim())
+  const dirty = id ? changed : !blank || !!draft.title.trim()
   const year = yearOf(draft.date)
   const n = entry && yearOf(entry.date) === year ? entry.n : nextNumber(entries.filter((e) => e.id !== id), year)
 
@@ -74,8 +88,12 @@ export function EntryScreen({ id, entries }: { id?: string; entries: Entry[] }) 
         <RoundButton icon="close" label="Close" onClick={() => (dirty ? setOpen({ kind: 'discard' }) : finish())} />
         <div className="row">
           {entry && <RoundButton icon="trash" label="Delete entry" onClick={() => setOpen({ kind: 'delete' })} />}
-          <button type="button" className="save" disabled={busy || !draft.text.trim()}
-            onClick={() => void run(() => saveEntry(draft, id))}>Save</button>
+          <button type="button" className="save" disabled={busy || blank}
+            onClick={() => {
+              // Browsers are more willing to protect the journal's storage once the app is in use.
+              void navigator.storage?.persist?.()
+              void run(() => saveEntry(draft, id))
+            }}>Save</button>
         </div>
       </header>
 
@@ -99,8 +117,7 @@ export function EntryScreen({ id, entries }: { id?: string; entries: Entry[] }) 
       </div>
 
       {error && <p className="alert" role="alert">{error}</p>}
-      <textarea aria-label="Entry" placeholder="What's on your mind?" value={draft.text}
-        onChange={(e) => change({ text: e.target.value })} />
+      <Writing initial={draft.text} onChange={(text) => change({ text })} />
 
       {open?.kind === 'date' && (
         <DatePicker value={draft.date} written={new Set(entries.map((e) => e.date))} onClose={close}
