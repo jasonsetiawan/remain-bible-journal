@@ -1,6 +1,6 @@
-# Bible Journal
+# Remain //
 
-A simple journal for Bible reading, with a tracker for the chapters you've read. It's an installable web app (PWA) for Android and PC. Your journal stays on each device: there is no account or server.
+A simple Bible journal, with a tracker for the chapters you've read. It's an installable web app (PWA) for Android and PC. Your journal stays on each device: there is no account or server.
 
 ## Run it
 

@@ -12,8 +12,8 @@ export default defineConfig({
       includeAssets: ['icon.svg'],
       workbox: { globPatterns: ['**/*.{js,css,html,png,svg}', '**/inter-latin-wght-normal*.woff2'] },
       manifest: {
-        name: 'Bible Journal',
-        short_name: 'Journal',
+        name: 'Remain',
+        short_name: 'Remain',
         description: 'A simple journal for your Bible reading.',
         display: 'standalone',
         background_color: '#050505',
