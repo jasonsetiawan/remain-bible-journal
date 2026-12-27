@@ -34,6 +34,16 @@ export function shortDay(day: string): string {
   return year === splitDay(today()).year ? label : `${label} ${year}`
 }
 
+/** "just now", "5 min ago", "today at 14:05" or "Fri, 25 Dec". */
+export function ago(at: number): string {
+  const minutes = Math.floor((Date.now() - at) / 60_000)
+  if (minutes < 1) return 'just now'
+  if (minutes < 60) return `${minutes} min ago`
+  const d = new Date(at)
+  const day = toDay(d.getFullYear(), d.getMonth(), d.getDate())
+  return day === today() ? `today at ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}` : shortDay(day)
+}
+
 export function monthTitle(day: string): string {
   const { year, month } = splitDay(day)
   return `${MONTHS[month]} ${year}`

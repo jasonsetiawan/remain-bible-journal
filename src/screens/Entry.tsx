@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { useSync } from '../cloud'
 import { cleanPhotos, deleteEntry, markdownOf, nextNumber, saveEntry, suggestedPassage, yearOf, type Draft, type Entry } from '../db'
 import { shortDay, today } from '../lib/dates'
 import { isValidPassage, passageLabel } from '../lib/passages'
@@ -8,9 +9,10 @@ import { DatePicker, PassagePicker } from './Pickers'
 import { Writing } from './Writing'
 
 // Unsaved writing is kept on the device, so a closed app or a back gesture never loses it.
-function loadDraft(key: string): Draft | undefined {
+type Saved = Draft & { base?: Entry['vv'] }
+function loadDraft(key: string): Saved | undefined {
   try {
-    const d = JSON.parse(localStorage.getItem(key) ?? 'null') as (Draft & { format?: 'md' }) | null
+    const d = JSON.parse(localStorage.getItem(key) ?? 'null') as (Saved & { format?: 'md' }) | null
     if (d && typeof d.text === 'string' && typeof d.title === 'string' && /^\d{4}-\d\d-\d\d$/.test(d.date) &&
       d.passages.length > 0 && d.passages.every(isValidPassage)) {
       const { format, ...draft } = d
@@ -23,14 +25,19 @@ function loadDraft(key: string): Draft | undefined {
 type Open = { kind: 'date' } | { kind: 'passage'; index: number } | { kind: 'discard' } | { kind: 'delete' }
 
 export function EntryScreen({ id, entries, day, back }: { id?: string; entries: Entry[]; day?: string; back: string }) {
-  const entry = id ? entries.find((e) => e.id === id) : undefined
+  const current = id ? entries.find((e) => e.id === id) : undefined
+  // Syncing can delete or change this entry while it's open here. The writing on screen stays.
+  const [opened] = useState(current)
+  const entry = current ?? opened
+  const { account } = useSync()
   // A new entry opened from an empty day in the calendar starts on that day, with its own draft.
   const start = day && /^\d{4}-\d\d-\d\d$/.test(day) && day < today() ? day : undefined
   const key = `draft:${id ?? (start ? `new:${start}` : 'new')}`
   const [original] = useState<Draft>(() => entry
     ? { title: entry.title, date: entry.date, passages: entry.passages, text: markdownOf(entry) }
     : { title: '', date: start ?? today(), passages: [suggestedPassage(entries)], text: '' })
-  const [draft, setDraft] = useState<Draft>(() => loadDraft(key) ?? original)
+  const [{ base = opened?.vv, ...restored }] = useState<Saved>(() => loadDraft(key) ?? original)
+  const [draft, setDraft] = useState<Draft>(restored)
   // The editor can report a change before the screen redraws, so changes build on this.
   const latest = useRef(draft)
   const [open, setOpen] = useState<Open>()
@@ -51,7 +58,7 @@ export function EntryScreen({ id, entries, day, back }: { id?: string; entries: 
     latest.current = next
     setDraft(next)
     try {
-      localStorage.setItem(key, JSON.stringify({ ...next, format: 'md' }))
+      localStorage.setItem(key, JSON.stringify({ ...next, format: 'md', base }))
     } catch { /* storage is full; Save still works */ }
   }
   const finish = () => {
@@ -92,7 +99,7 @@ export function EntryScreen({ id, entries, day, back }: { id?: string; entries: 
             onClick={() => {
               // Browsers are more willing to protect the journal's storage once the app is in use.
               void navigator.storage?.persist?.()
-              void run(() => saveEntry(draft, id))
+              void run(() => saveEntry(draft, id, undefined, undefined, base))
             }}>Save</button>
         </div>
       </header>
@@ -147,7 +154,7 @@ export function EntryScreen({ id, entries, day, back }: { id?: string; entries: 
       {open?.kind === 'delete' && (
         <Sheet label="Delete entry" onClose={close}>
           <h2>Delete #{entry!.n}?</h2>
-          <p className="muted">This can't be undone. Other entries keep their numbers. It's also deleted on your other device after the next import.</p>
+          <p className="muted">This can't be undone. Other entries keep their numbers. It's also deleted on your other {account ? 'devices when they sync' : 'device after the next import'}.</p>
           <div className="pair">
             <button type="button" className="button plain" disabled={busy} onClick={() => void run(() => deleteEntry(id!))}>Delete</button>
             <button type="button" className="button" onClick={close}>Keep it</button>

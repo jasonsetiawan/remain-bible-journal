@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useReducer, useSyncExternalStore } from 'react'
+import { startSyncing } from './cloud'
 import { cleanPhotos, db } from './db'
 import { EntryScreen } from './screens/Entry'
 import { JournalScreen } from './screens/Journal'
@@ -24,6 +25,7 @@ export function App() {
     document.addEventListener('visibilitychange', refresh)
     return () => document.removeEventListener('visibilitychange', refresh)
   }, [])
+  useEffect(startSyncing, [])
   useEffect(() => {
     cleanPhotos().catch(() => { /* tried again next time */ })
   }, [])
@@ -38,7 +40,7 @@ export function App() {
       day={extra} back={extra === 'search' ? '/search' : '/'} />
   }
   if (screen === 'search') return <SearchScreen entries={entries} />
-  if (screen === 'sync') return <SyncScreen />
+  if (screen === 'sync') return <SyncScreen result={arg} />
 
   const tracker = screen === 'tracker'
   return (

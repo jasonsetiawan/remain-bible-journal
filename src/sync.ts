@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { db, nextNumber, yearOf, type Entry, type JournalDB, type Photo, type Tick } from './db'
+import { db, joinEdits, nextNumber, secondVersion, yearOf, type Entry, type JournalDB, type Photo, type Tick } from './db'
 import { isValidPassage } from './lib/passages'
 import { photoIds } from './lib/richText'
 
@@ -42,12 +42,6 @@ function compare(a: Entry['vv'], b: Entry['vv']): Order {
   return ahead ? 'newer' : behind ? 'older' : 'equal'
 }
 
-const join = (a: Entry['vv'], b: Entry['vv']) => {
-  const out = { ...a }
-  for (const [device, count] of Object.entries(b)) out[device] = Math.max(out[device] ?? 0, count)
-  return out
-}
-
 /** JSON with sorted keys, so both devices compare records the same way. */
 const stable = (value: unknown) =>
   JSON.stringify(value, (_key, v: unknown) =>
@@ -78,11 +72,9 @@ function mergeEntry(mine: Entry, theirs: Entry): { entry: Entry; copy?: Entry } 
   if (order === 'older') return { entry: { ...theirs, ...number } }
 
   const [winner, loser] = firstWins(mine, theirs) ? [mine, theirs] : [theirs, mine]
-  const entry = { ...winner, ...number, vv: join(mine.vv, theirs.vv) }
+  const entry = { ...winner, ...number, vv: joinEdits(mine.vv, theirs.vv) }
   if (loser.deletedAt || writing(winner) === writing(loser)) return { entry }
-  // The copy's id comes from its edit history, so both devices create the same copy.
-  const history = Object.entries(loser.vv).sort(([a], [b]) => (a < b ? -1 : 1)).map(([d, c]) => `${d}.${c}`).join('_')
-  return { entry, copy: { ...loser, id: `${loser.id}~${history}`, conflictOf: loser.id } }
+  return { entry, copy: secondVersion(loser) }
 }
 
 /** Two entries can't share a number in a year: the one written first keeps it. */
@@ -148,6 +140,20 @@ export function merge(mine: Records & { photoIds: string[] }, theirs: JournalDat
   return { changes: { entries, ticks, photos }, summary }
 }
 
+/** Several journals as one, with the last one's changes summed up. Nothing is saved. */
+export function combine(journals: JournalData[]): JournalData & { summary: ImportSummary } {
+  const entries = new Map<string, Entry>()
+  const ticks = new Map<string, Tick>()
+  let summary: ImportSummary = { added: 0, updated: 0, deleted: 0, bothEdited: 0, ticks: 0, photos: 0, renumbered: [] }
+  for (const journal of journals) {
+    const got = merge({ entries: [...entries.values()], ticks: [...ticks.values()], photoIds: [] }, journal)
+    got.changes.entries.forEach((e) => entries.set(e.id, e))
+    got.changes.ticks.forEach((t) => ticks.set(t.id, t))
+    summary = got.summary
+  }
+  return { entries: [...entries.values()], ticks: [...ticks.values()], photos: [], summary }
+}
+
 // ---- The file ----
 
 const FORMAT = 'bible-journal'
@@ -163,6 +169,8 @@ const passage = z.object({
 }).refine(isValidPassage)
 
 const picture = z.string().regex(/^data:image\/jpeg;base64,/)
+
+const photoSchema = z.object({ id: z.string().regex(/^[0-9a-f]{32}$/), data: picture, thumb: picture })
 
 const fileSchema = z.object({
   format: z.literal(FORMAT),
@@ -191,7 +199,7 @@ const fileSchema = z.object({
     read: z.boolean(),
     updatedAt: z.number(),
   })),
-  photos: z.array(z.object({ id: z.string().regex(/^[0-9a-f]{32}$/), data: picture, thumb: picture })).default([]),
+  photos: z.array(photoSchema).default([]),
 })
 
 const readAll = async (on: JournalDB) => {
@@ -210,7 +218,19 @@ export async function exportJson(on = db): Promise<string> {
     const { entries, ticks } = await readAll(on)
     return { entries, ticks, photos: await usedPhotos(entries, on) }
   })
-  return JSON.stringify(fileSchema.parse({ format: FORMAT, version: VERSION, exportedAt: new Date().toISOString(), ...data }))
+  return journalJson(data.entries, data.ticks, data.photos)
+}
+
+export const journalJson = (entries: Entry[], ticks: Tick[], photos: JournalData['photos'] = []) =>
+  JSON.stringify(fileSchema.parse({ format: FORMAT, version: VERSION, exportedAt: new Date().toISOString(), entries, ticks, photos }))
+
+/** One photo as kept in Google Drive. Undefined if it can't be used. */
+export function parsePhoto(text = ''): JournalData['photos'][number] | undefined {
+  try {
+    return photoSchema.parse(JSON.parse(text))
+  } catch {
+    return undefined
+  }
 }
 
 export type FileProblem = 'not-journal' | 'newer' | 'damaged'

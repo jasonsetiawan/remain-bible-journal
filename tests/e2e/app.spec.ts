@@ -8,7 +8,7 @@ async function write(page: Page, text: string, title = '') {
   if (title) await page.getByLabel('Title').fill(title)
   await editor(page).fill(text)
   await button(page, 'Save').click()
-  await expect(page.getByRole('heading', { name: 'Journal' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Journal', exact: true })).toBeVisible()
 }
 
 test('first entry: number, title, passages, then the next suggestion', async ({ page }) => {
@@ -287,7 +287,7 @@ test('a photo alone can be saved, and opening it is not a change', async ({ page
   await page.locator('.entry').click()
   await editor(page).locator('p').click() // the empty line to type on
   await button(page, 'Close').click()
-  await expect(page.getByRole('heading', { name: 'Journal' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Journal', exact: true })).toBeVisible()
 
   // Discarding a new entry leaves no picture behind
   await button(page, 'New entry').click()
@@ -373,7 +373,7 @@ test('exports on one device and imports on another, fixing a shared number', asy
   await write(phone, 'Written first')
   await write(pc, 'Written second')
 
-  await phone.getByRole('button', { name: 'Export and import' }).click()
+  await phone.getByRole('button', { name: 'Sync and backup' }).click()
   await expect(phone.getByText('Last export: not yet')).toBeVisible()
   const download = phone.waitForEvent('download')
   await button(phone, 'Export journal').click()

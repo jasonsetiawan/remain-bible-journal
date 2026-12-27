@@ -40,18 +40,35 @@ export interface Photo {
   data: string
 }
 
+/** This device's side of syncing. Only there while signed in. */
+export interface Cloud {
+  id: 'google'
+  account: { id: string; email: string }
+  /** When everything last matched Google, in milliseconds. */
+  at: number
+  /** Stamps of the records Google has from this device, and of those in the last exported file. See cloud.ts. */
+  pushed: Record<string, string>
+  exported?: Record<string, string>
+  /** Checksums of the Drive files already read. */
+  seen: Record<string, string>
+  /** This device's own file in Drive. */
+  fileId?: string
+}
+
 export class JournalDB extends Dexie {
   entries!: EntityTable<Entry, 'id'>
   ticks!: EntityTable<Tick, 'id'>
   photos!: EntityTable<Photo, 'id'>
   /** Small versions, so the entry list doesn't load every full picture. */
   thumbs!: EntityTable<Photo, 'id'>
+  cloud!: EntityTable<Cloud, 'id'>
 
   constructor(name = 'bible-journal-2') {
     super(name)
-    // Never edit a released version; add this.version(3) for changes.
+    // Never edit a released version; add this.version(4) for changes.
     this.version(1).stores({ entries: 'id', ticks: 'id' })
     this.version(2).stores({ photos: 'id', thumbs: 'id' })
+    this.version(3).stores({ cloud: 'id' })
   }
 }
 
@@ -94,9 +111,25 @@ export interface Draft {
   text: string
 }
 
-const bump = (vv: Record<string, number>, device: string) => ({ ...vv, [device]: (vv[device] ?? 0) + 1 })
+type Edits = Entry['vv']
+const bump = (vv: Edits, device: string) => ({ ...vv, [device]: (vv[device] ?? 0) + 1 })
 
-export async function saveEntry(draft: Draft, id?: string, on = db, device = deviceId()): Promise<string> {
+export const joinEdits = (a: Edits, b: Edits) => {
+  const out = { ...a }
+  for (const [device, count] of Object.entries(b)) out[device] = Math.max(out[device] ?? 0, count)
+  return out
+}
+
+/** The second version of an entry edited in two places. Its id comes from its edit history, so every device creates the same copy. */
+export function secondVersion(e: Entry): Entry {
+  const history = Object.entries(e.vv).sort(([a], [b]) => (a < b ? -1 : 1)).map(([d, c]) => `${d}.${c}`).join('_')
+  return { ...e, id: `${e.id}~${history}`, conflictOf: e.id }
+}
+
+/**
+ * `base` is the edit history the writing started from. If syncing brought in another device's edit since then, both versions are kept.
+ */
+export async function saveEntry(draft: Draft, id?: string, on = db, device = deviceId(), base?: Edits): Promise<string> {
   return on.transaction('rw', on.entries, async () => {
     const old = id ? await on.entries.get(id) : undefined
     const now = Date.now()
@@ -117,10 +150,15 @@ export async function saveEntry(draft: Draft, id?: string, on = db, device = dev
       format: 'md',
       createdAt: old?.createdAt ?? now,
       updatedAt: now,
-      vv: bump(old?.vv ?? {}, device),
+      vv: bump(joinEdits(old?.vv ?? {}, base ?? {}), device),
       ...(old?.conflictOf ? { conflictOf: old.conflictOf } : {}),
     }
     await on.entries.put(entry)
+    const missed = old && base && !old.deletedAt && Object.entries(old.vv).some(([d, count]) => count > (base[d] ?? 0))
+    if (missed && JSON.stringify([old.title, old.date, old.passages, markdownOf(old)]) !== JSON.stringify([entry.title, entry.date, entry.passages, entry.text])) {
+      const live = await on.entries.filter((e) => !e.deletedAt).toArray()
+      await on.entries.put({ ...secondVersion(old), n: nextNumber(live, yearOf(old.date)), nAt: now })
+    }
     return entry.id
   })
 }

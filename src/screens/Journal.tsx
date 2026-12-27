@@ -1,5 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
+import { useSync } from '../cloud'
 import { db, markdownOf, yearOf, type Entry } from '../db'
 import { backupDue, lastExportAt, remindLater } from '../lib/backup'
 import { monthTitle, shortDay, today } from '../lib/dates'
@@ -7,13 +8,18 @@ import { passageLabel } from '../lib/passages'
 import { photoIds, plainText } from '../lib/richText'
 import { Icon, RoundButton, go } from '../ui'
 import { openSearch } from './Search'
+import { GoogleButton } from './Google'
 import { StreakCalendar, StreakCard } from './Streak'
 
 export function JournalScreen({ entries }: { entries: Entry[] }) {
   const now = today()
   const [calendar, setCalendar] = useState(false)
   const [, setPostponed] = useState(false)
-  const due = backupDue(entries)
+  const cloud = useSync()
+  // While syncing works, the journal is already kept somewhere else.
+  const synced = cloud.account !== null && (!cloud.problem || cloud.problem === 'offline')
+  const signInAgain = !!cloud.account && (cloud.problem === 'again' || cloud.problem === 'other') && Date.now() >= Number(localStorage.getItem('signInLater'))
+  const due = synced || signInAgain ? 0 : backupDue(entries)
   const year = yearOf(now)
   const count = entries.filter((e) => yearOf(e.date) === year).length
   const months: { title: string; items: Entry[] }[] = []
@@ -32,7 +38,7 @@ export function JournalScreen({ entries }: { entries: Entry[] }) {
         </div>
         <div className="row">
           {entries.length > 0 && <RoundButton icon="search" label="Search" onClick={openSearch} />}
-          <RoundButton icon="sync" label="Export and import" onClick={() => go('/sync')} />
+          <RoundButton icon="sync" label="Sync and backup" onClick={() => go('/sync')} />
         </div>
       </header>
 
@@ -41,12 +47,30 @@ export function JournalScreen({ entries }: { entries: Entry[] }) {
           <div className="empty-number">#1</div>
           <h2>Your first entry starts here</h2>
           <p className="muted">Read a chapter, then tap + and write what's on your mind.</p>
-          <button type="button" className="pill" onClick={() => go('/sync')}>Import from another device</button>
+          <div className="start">
+            {cloud.account === null && <GoogleButton onError={(result) => go(`/sync/${result}`)} />}
+            <button type="button" className="pill" onClick={() => go('/sync')}>Import a file{cloud.account === null && ' instead'}</button>
+            {cloud.account === null && <p className="small muted">Or start writing now and sign in later.</p>}
+          </div>
         </div>
       )}
 
       {entries.length > 0 && <StreakCard entries={entries} onOpen={() => setCalendar(true)} />}
       {calendar && <StreakCalendar entries={entries} onClose={() => setCalendar(false)} />}
+
+      {signInAgain && (
+        <section className="card reminder">
+          <div>
+            <h2>Sign in to keep syncing</h2>
+            <p className="muted">Google needs you to sign in again. New entries are safe on this device until then.</p>
+          </div>
+          <div className="pair">
+            <button type="button" className="button quiet"
+              onClick={() => { localStorage.setItem('signInLater', String(Date.now() + 86_400_000)); setPostponed(true) }}>Later</button>
+            <button type="button" className="button" onClick={() => go('/sync')}>Sign in</button>
+          </div>
+        </section>
+      )}
 
       {due > 0 && (
         <section className="card reminder">

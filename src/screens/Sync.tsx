@@ -1,8 +1,10 @@
 import { useState } from 'react'
+import { account, markExported } from '../cloud'
 import { cleanPhotos } from '../db'
 import { shortDay, today } from '../lib/dates'
 import { FileError, applyImport, exportJson, parseFile, previewImport, type FileProblem, type ImportSummary, type JournalData } from '../sync'
 import { Icon, RoundButton, Sheet, leaveTo } from '../ui'
+import { GoogleCard } from './Google'
 
 const PROBLEMS: Record<FileProblem | 'failed', [title: string, text: string]> = {
   'not-journal': ["That file isn't a journal export", 'Nothing was changed. Look for a file that starts with "bible-journal".'],
@@ -36,7 +38,8 @@ function download(json: string, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
-export function SyncScreen() {
+/** `result` is how signing in with Google ended, when the browser comes back from there. */
+export function SyncScreen({ result }: { result: string }) {
   const [message, setMessage] = useState('')
   const [problem, setProblem] = useState<keyof typeof PROBLEMS>()
   const [pending, setPending] = useState<{ name: string; data: JournalData; summary: ImportSummary }>()
@@ -60,6 +63,7 @@ export function SyncScreen() {
     const json = await exportJson()
     const shared = await share(json, name)
     if (!shared) download(json, name)
+    if (await account()) await markExported(json)
     localStorage.setItem('lastExport', today())
     localStorage.setItem('lastExportAt', String(at))
     localStorage.removeItem('remindAt')
@@ -82,11 +86,12 @@ export function SyncScreen() {
     <main className="stack wide">
       <header className="row">
         <RoundButton icon="back" label="Back to Journal" onClick={() => leaveTo('/')} />
-        <h1 className="bar-title">Export and import</h1>
+        <h1 className="bar-title">Sync and backup</h1>
       </header>
       {message && <p className="notice" role="status">{message}</p>}
       {problem && <div className="alert" role="alert"><strong>{PROBLEMS[problem][0]}</strong><br />{PROBLEMS[problem][1]}</div>}
 
+      <GoogleCard result={result} onExport={() => void doExport()} />
       <section className="card action">
         <div><h2>Export</h2><p className="muted">Save your entries, photos and tracker as one file, then send it to your other device.</p></div>
         <button type="button" className="button" onClick={() => void doExport()}><Icon name="up" /> Export journal</button>
@@ -104,8 +109,8 @@ export function SyncScreen() {
       </section>
       <div className="notes">
         <p>Last export: {lastExport ? shortDay(lastExport) : 'not yet'}</p>
-        <p>To match both devices, export and import once in each direction.</p>
-        <p>The file has no password. Anyone who opens it can read your journal and see its photos.</p>
+        <p>To match by file, export and import once each way.</p>
+        <p>Anyone with the file can see your journal and photos.</p>
       </div>
 
       {pending && <ImportCheck {...pending} onImport={() => void doImport()} onClose={() => setPending(undefined)} />}
@@ -123,9 +128,6 @@ function ImportCheck({ name, summary: s, onImport, onClose }: {
     ['New photos', s.photos],
     ['Chapters changed by hand', s.ticks],
   ] as const).filter(([, n]) => n > 0)
-  // Second versions get a new number too, but are explained separately.
-  const clashes = s.renumbered.length - s.bothEdited
-  const first = s.renumbered[0]
   const nothing = !rows.length && !s.renumbered.length && !s.bothEdited
 
   return (
@@ -135,6 +137,24 @@ function ImportCheck({ name, summary: s, onImport, onClose }: {
         <p className="small muted">{name}</p>
       </div>
       {rows.length > 0 && <dl>{rows.map(([label, n]) => <div key={label}><dt>{label}</dt><dd>{n}</dd></div>)}</dl>}
+      <Clashes summary={s} />
+      {nothing ? <button type="button" className="button" onClick={onClose}>Done</button> : (
+        <div className="pair">
+          <button type="button" className="button plain" onClick={onClose}>Cancel</button>
+          <button type="button" className="button" onClick={onImport}>Import</button>
+        </div>
+      )}
+    </Sheet>
+  )
+}
+
+/** Explains what happens where two journals don't agree. */
+export function Clashes({ summary: s }: { summary: ImportSummary }) {
+  // Second versions get a new number too, but are explained separately.
+  const clashes = s.renumbered.length - s.bothEdited
+  const first = s.renumbered[0]
+  return (
+    <>
       {clashes === 1 && s.renumbered.length === 1 && first && (
         <div className="tile"><strong>Both devices have a #{first.from}</strong><br />Both entries are kept. The one written later becomes #{first.to}.</div>
       )}
@@ -147,12 +167,6 @@ function ImportCheck({ name, summary: s, onImport, onClose }: {
           Both versions are kept. The older one becomes a new entry, and you can delete the one you don't want.
         </div>
       )}
-      {nothing ? <button type="button" className="button" onClick={onClose}>Done</button> : (
-        <div className="pair">
-          <button type="button" className="button plain" onClick={onClose}>Cancel</button>
-          <button type="button" className="button" onClick={onImport}>Import</button>
-        </div>
-      )}
-    </Sheet>
+    </>
   )
 }

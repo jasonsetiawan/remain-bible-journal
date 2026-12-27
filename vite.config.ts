@@ -10,7 +10,8 @@ export default defineConfig({
     VitePWA({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
-      workbox: { globPatterns: ['**/*.{js,css,html,png,svg}', '**/inter-latin-wght-normal*.woff2'] },
+      // Signing in goes through /api, which must reach the server and not the offline copy of the app.
+      workbox: { navigateFallbackDenylist: [/^\/api\//], globPatterns: ['**/*.{js,css,html,png,svg}', '**/inter-latin-wght-normal*.woff2'] },
       manifest: {
         name: 'Remain',
         short_name: 'Remain',
