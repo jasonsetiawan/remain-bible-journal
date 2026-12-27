@@ -248,7 +248,16 @@ mark { background: none; color: var(--text); font-weight: 700; }
 .toast button { min-height: 44px; padding: 0 14px; font-weight: 800; }
 .toast button:focus-visible { outline-color: currentColor; }
 
-/* Export and import */
+/* About and privacy */
+.about { display: flex; flex-direction: column; gap: 24px; }
+.about a:not(.round) { color: inherit; }
+.about .round { color: inherit; }
+.about p + p { margin-top: 8px; }
+.about h2 { margin: 0 0 4px; }
+.about-link { align-self: flex-start; min-height: 44px; display: inline-flex; align-items: center; color: inherit; }
+.start .about-link { align-self: center; color: var(--muted); }
+
+/* Sync and backup */
 .bar-title { flex: 1; padding-right: 52px; text-align: center; font-size: 18px; line-height: 26px; font-weight: 700; letter-spacing: 0; }
 .action { padding: 20px; border-radius: 28px; display: flex; flex-direction: column; gap: 16px; }
 .action > .button { flex: 0 0 auto; }

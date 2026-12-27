@@ -53,6 +53,7 @@ In Google Cloud: turn on the Google Drive API, use the scope `drive.appdata`, ad
 
 | Path | Contents |
 |---|---|
+| `about.html` | About and privacy, which Google's sign-in setup links to. Keep it true when the use of Google data changes |
 | `src/screens` | Journal, entry, search, pickers, tracker, sync and backup |
 | `src/db.ts` | Local database, numbering and saving |
 | `src/sync.ts` | Export file and merging |

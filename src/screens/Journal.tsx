@@ -51,6 +51,7 @@ export function JournalScreen({ entries }: { entries: Entry[] }) {
             {cloud.account === null && <GoogleButton onError={(result) => go(`/sync/${result}`)} />}
             <button type="button" className="pill" onClick={() => go('/sync')}>Import a file{cloud.account === null && ' instead'}</button>
             {cloud.account === null && <p className="small muted">Or start writing now and sign in later.</p>}
+            <a className="small muted about-link" href="./about.html">About and privacy</a>
           </div>
         </div>
       )}

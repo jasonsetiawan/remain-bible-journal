@@ -111,6 +111,7 @@ export function SyncScreen({ result }: { result: string }) {
         <p>Last export: {lastExport ? shortDay(lastExport) : 'not yet'}</p>
         <p>To match by file, export and import once each way.</p>
         <p>Anyone with the file can see your journal and photos.</p>
+        <a className="about-link" href="./about.html">About and privacy</a>
       </div>
 
       {pending && <ImportCheck {...pending} onImport={() => void doImport()} onClose={() => setPending(undefined)} />}

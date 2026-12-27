@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f7f5f3" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#050505" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <title>Remain: about and privacy</title>
+    <script type="module" src="/src/about.ts"></script>
+  </head>
+  <body>
+    <!-- A plain page, so it can be read without the app. Google's sign-in setup links to it as the privacy policy. -->
+    <main class="about">
+      <header class="row">
+        <a class="round" href="./" aria-label="Back to Remain">
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6l-6 6 6 6" /></svg>
+        </a>
+        <h1 class="bar-title">About and privacy</h1>
+      </header>
+      <p><strong>Remain</strong> is a simple Bible journal. Write entries, add scriptures and photos, and track the chapters you've read.</p>
+      <section>
+        <h2>Your journal is yours</h2>
+        <p>It's stored on your device. If you sign in with Google, it's also saved in a hidden folder in your own Google Drive. Signing in is optional.</p>
+      </section>
+      <section>
+        <h2>What Remain uses from Google</h2>
+        <p>Your email address, to show which account is signed in. Your account ID, to keep journals apart. And its own hidden folder in your Google Drive, to save your journal and match your devices. It can't see your other files.</p>
+        <p>Remain follows the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including its Limited Use requirements.</p>
+      </section>
+      <section>
+        <h2>What the server keeps</h2>
+        <p>No journals. Your sign-in is kept in an encrypted cookie on your device. There are no ads or tracking, and nothing is sold or shared.</p>
+      </section>
+      <section>
+        <h2>Leaving</h2>
+        <p>Signing out removes the journal from that device. To delete the copy in Google, open Google Drive's settings on a computer, then Manage apps, and delete Remain's hidden app data.</p>
+      </section>
+      <p class="small muted">Last changed 27 December 2026</p>
+    </main>
+  </body>
+</html>

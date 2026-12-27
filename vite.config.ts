@@ -5,6 +5,7 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   // Relative paths let the same build work locally and under a sub-folder online.
   base: './',
+  build: { rollupOptions: { input: ['index.html', 'about.html'] } },
   plugins: [
     react(),
     VitePWA({

@@ -419,6 +419,18 @@ test('fits a 320px split-screen window', async ({ page }) => {
   expect(await page.locator('.calendar').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
 })
 
+test('about and privacy: linked from the empty journal and from Sync and backup', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 })
+  for (const from of ['/', '/#/sync']) {
+    await page.goto(from)
+    await page.getByRole('link', { name: 'About and privacy' }).click()
+    await expect(page.getByRole('heading', { name: 'What Remain uses from Google' })).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
+    await page.getByRole('link', { name: 'Back to Remain' }).click()
+    await expect(page.getByRole('heading', { name: 'Journal', exact: true })).toBeVisible()
+  }
+})
+
 test.describe('offline', () => {
   test.use({ serviceWorkers: 'allow' })
   test('opens and saves without a connection', async ({ page, context }) => {
@@ -429,6 +441,9 @@ test.describe('offline', () => {
     await page.reload()
     await write(page, 'Offline note')
     await expect(page.getByText('Offline note')).toBeVisible()
+    await page.goto('/#/sync')
+    await page.getByRole('link', { name: 'About and privacy' }).click()
+    await expect(page.getByRole('heading', { name: 'Your journal is yours' })).toBeVisible()
     expect(await page.evaluate(() => document.fonts.check('16px "Inter Variable"'))).toBe(true)
   })
 })
