@@ -23,7 +23,7 @@ npm run test:e2e    # the built app, in Microsoft Edge
 
 ## Google sign-in
 
-The only server code is the sign-in helper in `functions/api`, a Cloudflare Pages Function. It keeps people signed in with an encrypted cookie and never sees a journal: the app talks to Google Drive itself.
+The only server code is the helper in `functions/api`, a Cloudflare Pages Function. It keeps people signed in with an encrypted cookie and never sees a journal: the app talks to Google Drive itself.
 
 It needs two settings in the Cloudflare Pages project, under **Settings > Variables and Secrets**, then a new deployment. Never put them in this repository.
 
@@ -33,6 +33,21 @@ It needs two settings in the Cloudflare Pages project, under **Settings > Variab
 | `GOOGLE_CLIENT_SECRET` | The same client's secret, saved as an encrypted secret |
 
 In Google Cloud: turn on the Google Drive API, use the scope `drive.appdata`, add the redirect address `https://remain-journal.pages.dev/api/callback`, and set the app to **External** and **In production**. In "Testing", Google ends every sign-in after 7 days. Changing the secret signs everyone out.
+
+## Background from Gemini
+
+**Background** in an entry asks Gemini about the scripture. The helper asks with one free key, saves the answer, and gives everyone the saved one. Each person can also ask 2 questions about each scripture; those answers stay on their device. Only signed-in people can ask, each for up to 30 new answers a day in all. Until it's set up, the app says Background isn't ready yet.
+
+It needs two more things in the Cloudflare Pages project, then a new deployment:
+
+| Where | Name | Value |
+|---|---|---|
+| **Variables and Secrets** | `GEMINI_API_KEY` | A key from Google AI Studio, saved as an encrypted secret |
+| **Bindings** | `BACKGROUNDS` | A KV namespace, where the answers are kept |
+
+Leave billing off in the key's Google project, so it can't cost anything. To replace one wrong answer, delete its `background:1:…` key in the KV namespace. Devices that already opened it keep their copy.
+
+Google's terms for Gemini say 18 or older, not for consumer use, and the paid version for apps offered in the EU, UK or Switzerland. Check them before inviting many people.
 
 ## Rules worth knowing
 
@@ -59,7 +74,9 @@ In Google Cloud: turn on the Google Drive API, use the scope `drive.appdata`, ad
 | `src/sync.ts` | Export file and merging |
 | `src/cloud.ts` | Syncing with Google, signing in and out |
 | `src/lib/drive.ts` | Requests to Google Drive and the sign-in helper |
-| `functions/api` | The sign-in helper, which runs on Cloudflare |
+| `functions/api` | The helper for sign-in and backgrounds, which runs on Cloudflare |
+| `server/background.ts` | What Gemini is asked, the limits and saved answers |
+| `src/background.ts` | Backgrounds and answers on the device |
 | `src/lib/passages.ts` | Passage labels, picking and tracker sums |
 | `src/lib/richText.ts` | Formatted text to Markdown and back |
 | `src/lib/streak.ts` | Current and longest streak |
@@ -67,3 +84,7 @@ In Google Cloud: turn on the Google Drive API, use the scope `drive.appdata`, ad
 | `src/lib/photos.ts` | Shrinking and saving a photo |
 | `src/lib/backup.ts` | When to show the backup reminder |
 | `src/data/books.ts` | Books, chapters and verse counts |
+
+## License
+
+[MIT](LICENSE). The Inter font it uses has its own license, the SIL Open Font License.

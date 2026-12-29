@@ -5,6 +5,7 @@ import { shortDay, today } from '../lib/dates'
 import { isValidPassage, passageLabel } from '../lib/passages'
 import { photoIds, plainText, plainToMarkdown } from '../lib/richText'
 import { Icon, RoundButton, Sheet, leaveTo } from '../ui'
+import { BackgroundSheet } from './Background'
 import { DatePicker, PassagePicker } from './Pickers'
 import { Writing } from './Writing'
 
@@ -22,7 +23,7 @@ function loadDraft(key: string): Saved | undefined {
   return undefined
 }
 
-type Open = { kind: 'date' } | { kind: 'passage'; index: number } | { kind: 'discard' } | { kind: 'delete' }
+type Open = { kind: 'date' } | { kind: 'passage'; index: number } | { kind: 'background' } | { kind: 'discard' } | { kind: 'delete' }
 
 export function EntryScreen({ id, entries, day, back }: { id?: string; entries: Entry[]; day?: string; back: string }) {
   const current = id ? entries.find((e) => e.id === id) : undefined
@@ -121,6 +122,7 @@ export function EntryScreen({ id, entries, day, back }: { id?: string; entries: 
         ))}
         <button type="button" className="chip icon-only" aria-label="Add another passage"
           onClick={() => setOpen({ kind: 'passage', index: draft.passages.length })}><Icon name="plus" /></button>
+        <button type="button" className="chip outlined" onClick={() => setOpen({ kind: 'background' })}><Icon name="info" /> Background</button>
       </div>
 
       {error && <p className="alert" role="alert">{error}</p>}
@@ -142,6 +144,7 @@ export function EntryScreen({ id, entries, day, back }: { id?: string; entries: 
             ? () => { change({ passages: draft.passages.filter((_, i) => i !== open.index) }); close() }
             : undefined} />
       )}
+      {open?.kind === 'background' && <BackgroundSheet passages={draft.passages} email={account?.email} onClose={close} />}
       {open?.kind === 'discard' && (
         <Sheet label="Discard changes" onClose={close}>
           <h2>{id ? 'Discard your changes?' : 'Discard this entry?'}</h2>

@@ -55,6 +55,17 @@ export interface Cloud {
   fileId?: string
 }
 
+/** What Gemini wrote about a scripture, kept so it opens offline. */
+export interface SavedBackground {
+  /** "John 15" */
+  id: string
+  parts: string[]
+  /** This person's own questions, asked on this device. */
+  asked?: { question: string; answer: string }[]
+  /** How many questions they have left. Missing until the first one. */
+  left?: number
+}
+
 export class JournalDB extends Dexie {
   entries!: EntityTable<Entry, 'id'>
   ticks!: EntityTable<Tick, 'id'>
@@ -62,13 +73,15 @@ export class JournalDB extends Dexie {
   /** Small versions, so the entry list doesn't load every full picture. */
   thumbs!: EntityTable<Photo, 'id'>
   cloud!: EntityTable<Cloud, 'id'>
+  backgrounds!: EntityTable<SavedBackground, 'id'>
 
   constructor(name = 'bible-journal-2') {
     super(name)
-    // Never edit a released version; add this.version(4) for changes.
+    // Never edit a released version; add this.version(5) for changes.
     this.version(1).stores({ entries: 'id', ticks: 'id' })
     this.version(2).stores({ photos: 'id', thumbs: 'id' })
     this.version(3).stores({ cloud: 'id' })
+    this.version(4).stores({ backgrounds: 'id' })
   }
 }
 

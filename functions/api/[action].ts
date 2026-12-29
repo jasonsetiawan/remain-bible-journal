@@ -1,9 +1,14 @@
-// The sign-in helper: a Cloudflare Pages Function, the only part of Remain that runs on a server.
-// It keeps you signed in to Google. Your journal never passes through it: the app talks to Google Drive itself.
+import { background, question, readPassage, type Store } from '../../server/background'
+
+// The helper: a Cloudflare Pages Function, the only part of Remain that runs on a server.
+// It keeps you signed in to Google, and asks Gemini for the background of a scripture. Your journal never passes through it: the app talks to Google Drive itself.
 
 interface Env {
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
+  /** For backgrounds: a key from Google AI Studio, and a KV namespace to save the answers in. */
+  GEMINI_API_KEY?: string
+  BACKGROUNDS?: Store
 }
 interface Context {
   request: Request
@@ -74,7 +79,7 @@ function backToApp(origin: string, result: string, cookies: string[]): Response 
 
 const askGoogle = (values: Record<string, string>) => fetch(TOKEN_URL, { method: 'POST', body: new URLSearchParams(values) })
 
-// ---- The four actions ----
+// ---- The actions ----
 
 /** Gives the app the address of Google's sign-in page. */
 async function signin(request: Request, origin: string, id: string, secret: string): Promise<Response> {
@@ -137,6 +142,27 @@ async function token(request: Request, id: string, secret: string): Promise<Resp
     [cookie(SESSION, await seal(session, SESSION, secret), YEAR)])
 }
 
+/** Only for people who are signed in, so strangers can't use up the free limit. */
+async function askAbout(request: Request, env: Env, secret: string, own: boolean): Promise<Response> {
+  const session = await unseal<Session>(request, SESSION, secret)
+  if (!session) return reply(401, { error: 'signed-out' })
+  const body = await request.json().catch(() => undefined) as { question?: unknown } | null | undefined
+  const passage = readPassage(body)
+  if (!passage) return reply(400, { error: 'wrong-passage' })
+  const asked = typeof body?.question === 'string' ? body.question.trim() : ''
+  if (own && (!asked || asked.length > 200)) return reply(400, { error: 'wrong-question' })
+  if (!env.GEMINI_API_KEY || !env.BACKGROUNDS) return reply(503, { error: 'not-set-up' })
+  // Counts are kept under scrambled IDs, so the storage never says who asked, or about which scripture.
+  const scramble = async (text: string) => base64url(await sha256(`remain person ${secret} ${text}`))
+  const person = await scramble(session.id)
+  const { GEMINI_API_KEY: key, BACKGROUNDS: store } = env
+  const { b, c1, c2, v1, v2 } = passage
+  const result = await (own
+    ? question(passage, asked, person, await scramble(JSON.stringify([session.id, b, c1, c2, v1, v2])), key, store)
+    : background(passage, person, key, store)).catch(() => ({ error: 'failed' as const }))
+  return reply(!('error' in result) ? 200 : result.error === 'failed' ? 502 : 429, result)
+}
+
 export async function onRequest({ request, env, params }: Context): Promise<Response> {
   const { origin } = new URL(request.url)
   const { GOOGLE_CLIENT_ID: id, GOOGLE_CLIENT_SECRET: secret } = env
@@ -150,5 +176,7 @@ export async function onRequest({ request, env, params }: Context): Promise<Resp
   if (!id || !secret) return reply(503, { error: 'not-set-up' })
   if (params.action === 'signin') return signin(request, origin, id, secret)
   if (params.action === 'token') return token(request, id, secret)
+  if (params.action === 'background') return askAbout(request, env, secret, false)
+  if (params.action === 'question') return askAbout(request, env, secret, true)
   return reply(404, { error: 'not-found' })
 }
