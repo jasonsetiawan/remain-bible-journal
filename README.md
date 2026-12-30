@@ -54,7 +54,8 @@ Google's terms for Gemini say 18 or older, not for consumer use, and the paid ve
 - **Syncing:** each device writes only its own `journal-<device>.json` in Drive, reads everyone's, and merges them like an import. Photos are separate files, sent before the entries that show them.
 - **Signing out** removes the journal from that device, but only once every change is in Google or in an exported file.
 - **Numbers** count entries within a calendar year, in the order they were written. They only change if two devices used the same number, or an entry moves to another year.
-- **The streak** counts days in a row with an entry, by the entry's date, so a late entry repairs it. Reading without writing doesn't count.
+- **A note** is an entry without a scripture. It has no number (0 in the data) and doesn't tick chapters or move your place, but its day counts for the streak. Adding a scripture gives it the next number; removing the last one takes the number away.
+- **The streak** counts days in a row with an entry or a note, by the entry's date, so a late entry repairs it. Reading without writing doesn't count.
 - **Writing** is saved as Markdown. Entries without `format: 'md'` are older plain text.
 - **Photos** are shrunk to about 300 KB and kept apart from the text, which refers to them as `![](photo:<id>)`. Ones no entry or draft uses are deleted.
 - **The backup reminder** appears after 10 entries written on a device since its last export. "Later" hides it for a week. It stays away while syncing works.

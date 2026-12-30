@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { db, joinEdits, nextNumber, secondVersion, yearOf, type Entry, type JournalDB, type Photo, type Tick } from './db'
+import { db, isNote, joinEdits, nextNumber, secondVersion, yearOf, type Entry, type JournalDB, type Photo, type Tick } from './db'
 import { isValidPassage } from './lib/passages'
 import { photoIds } from './lib/richText'
 
@@ -77,14 +77,18 @@ function mergeEntry(mine: Entry, theirs: Entry): { entry: Entry; copy?: Entry } 
   return { entry, copy: secondVersion(loser) }
 }
 
-/** Two entries can't share a number in a year: the one written first keeps it. */
+/** Two entries can't share a number in a year: the one written first keeps it. Notes have none. */
 function fixNumbers(all: Map<string, Entry>, now: number): ImportSummary['renumbered'] {
+  // An entry can become a note on one device while the other still numbers it, or the other way round.
+  for (const e of all.values()) if (!e.deletedAt && isNote(e) && e.n) all.set(e.id, { ...e, n: 0 })
   const live = () => [...all.values()].filter((e) => !e.deletedAt)
   const taken = new Set<string>()
   const moved: ImportSummary['renumbered'] = []
   const order = live().sort((a, b) =>
     Number(!!a.conflictOf) - Number(!!b.conflictOf) || a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1))
   const waiting = order.filter((e) => {
+    if (isNote(e)) return false
+    if (!e.n) return true
     const slot = `${yearOf(e.date)}#${e.n}`
     if (taken.has(slot)) return true
     taken.add(slot)
@@ -92,7 +96,7 @@ function fixNumbers(all: Map<string, Entry>, now: number): ImportSummary['renumb
   })
   for (const e of waiting) {
     const n = nextNumber(live(), yearOf(e.date))
-    moved.push({ from: e.n, to: n })
+    if (e.n) moved.push({ from: e.n, to: n })
     // Always later than the number it replaces, even if the other device's clock runs ahead.
     all.set(e.id, { ...e, n, nAt: Math.max(now, e.nAt + 1) })
   }
@@ -157,8 +161,8 @@ export function combine(journals: JournalData[]): JournalData & { summary: Impor
 // ---- The file ----
 
 const FORMAT = 'bible-journal'
-// 2 added formatted text and 3 added photos. Older files still open.
-const VERSION = 3
+// 2 added formatted text, 3 photos and 4 notes, which have number 0. Older files still open.
+const VERSION = 4
 
 const passage = z.object({
   b: z.string(),
@@ -174,11 +178,11 @@ const photoSchema = z.object({ id: z.string().regex(/^[0-9a-f]{32}$/), data: pic
 
 const fileSchema = z.object({
   format: z.literal(FORMAT),
-  version: z.union([z.literal(1), z.literal(2), z.literal(VERSION)]),
+  version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(VERSION)]),
   exportedAt: z.string(),
   entries: z.array(z.object({
     id: z.string().min(1),
-    n: z.number().int().positive(),
+    n: z.number().int().nonnegative(),
     nAt: z.number(),
     title: z.string(),
     date: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/),
@@ -222,7 +226,8 @@ export async function exportJson(on = db): Promise<string> {
 }
 
 export const journalJson = (entries: Entry[], ticks: Tick[], photos: JournalData['photos'] = []) =>
-  JSON.stringify(fileSchema.parse({ format: FORMAT, version: VERSION, exportedAt: new Date().toISOString(), entries, ticks, photos }))
+  // Without notes, a device that hasn't updated yet can still read it.
+  JSON.stringify(fileSchema.parse({ format: FORMAT, version: entries.some((e) => !e.n) ? VERSION : 3, exportedAt: new Date().toISOString(), entries, ticks, photos }))
 
 /** One photo as kept in Google Drive. Undefined if it can't be used. */
 export function parsePhoto(text = ''): JournalData['photos'][number] | undefined {

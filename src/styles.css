@@ -182,6 +182,10 @@ mark { background: none; color: var(--text); font-weight: 700; }
 .asking i:nth-of-type(1) { width: 38%; }
 .asking i:nth-of-type(3) { width: 92%; }
 .asking i:nth-of-type(4) { width: 64%; }
+.chip.removable { padding: 0; gap: 0; }
+.chip.removable button { min-height: 48px; display: flex; align-items: center; gap: 8px; font-weight: 600; text-align: left; }
+.chip.removable button:first-child { padding: 0 2px 0 14px; border-radius: 24px 0 0 24px; }
+.chip.removable button:last-child { width: 44px; flex-shrink: 0; justify-content: center; color: var(--muted); border-radius: 0 24px 24px 0; }
 .chip.icon-only { width: 48px; padding: 0; justify-content: center; }
 .writing { flex: 1; display: flex; flex-direction: column; }
 .writing .tiptap { flex: 1; min-height: 160px; padding: 4px 4px 16px; outline: 0; font-size: 18px; line-height: 29px; }

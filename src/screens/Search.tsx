@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Entry } from '../db'
+import { headOf, isNote, type Entry } from '../db'
 import { shortDay, today } from '../lib/dates'
 import { passageLabel } from '../lib/passages'
 import { booksWritten, prepare, search } from '../lib/search'
@@ -66,12 +66,13 @@ export function SearchScreen({ entries }: { entries: Entry[] }) {
           {results.map(({ entry: e, excerpt, passages }) => (
             <a key={e.id} className="card entry" href={`#/entry/${encodeURIComponent(e.id)}/search`}>
               <span className="entry-top">
-                <strong>#{e.n}{e.title && ` ${e.title}`}</strong>
+                <strong>{headOf(e)}</strong>
                 <span className="small muted">{e.date === today() ? 'Today' : shortDay(e.date)}</span>
               </span>
               <span className="excerpt muted">{excerpt.map((p, i) => (p.hit ? <mark key={i}>{p.text}</mark> : p.text))}</span>
               <span className="small muted semibold">
                 {e.passages.map((p, i) => <span key={i}>{i > 0 && ' · '}{passages[i] ? <mark>{passageLabel(p)}</mark> : passageLabel(p)}</span>)}
+                {isNote(e) && e.title && 'Note'}
               </span>
             </a>
           ))}

@@ -447,3 +447,37 @@ test.describe('offline', () => {
     expect(await page.evaluate(() => document.fonts.check('16px "Inter Variable"'))).toBe(true)
   })
 })
+
+test('a note has no scripture or number, counts for the streak, and can become an entry', async ({ page }) => {
+  await write(page, 'With scripture')
+  await button(page, 'New entry').click()
+  await expect(page.getByRole('heading', { name: '#2' })).toBeVisible()
+  await button(page, 'Remove Genesis 2').click()
+  await expect(page.getByRole('heading', { name: 'Note:' })).toBeVisible()
+  await expect(button(page, 'Background')).toHaveCount(0)
+  await editor(page).fill('Just a day')
+  await page.reload() // the draft remembers it's a note
+  await expect(page.getByRole('heading', { name: 'Note:' })).toBeVisible()
+  await button(page, 'Save').click()
+  await expect(page.getByText(/^1 entry and 1 note in/)).toBeVisible()
+  await expect(page.locator('.entry').first()).toContainText('Note')
+
+  // Alone, a note still makes a streak and opens from the calendar
+  await page.getByText('With scripture').click()
+  await button(page, 'Delete entry').click()
+  await button(page, 'Delete').click()
+  await expect(page.getByText(/^1 note in/)).toBeVisible()
+  await expect(button(page, '1 day streak. Open calendar')).toContainText('You wrote today')
+  await button(page, '1 day streak. Open calendar').click()
+  await page.getByRole('button', { name: /open entry$/ }).click()
+  await expect(editor(page)).toHaveText('Just a day')
+
+  await button(page, 'Add scripture').click()
+  await button(page, 'Ruth').click()
+  await button(page, 'Chapter 1').click()
+  await button(page, 'Use Ruth 1').click()
+  await expect(page.getByRole('heading', { name: '#1' })).toBeVisible()
+  await button(page, 'Save').click()
+  await expect(page.getByText(/^1 entry in/)).toBeVisible()
+  await expect(page.getByText('Ruth 1')).toBeVisible()
+})

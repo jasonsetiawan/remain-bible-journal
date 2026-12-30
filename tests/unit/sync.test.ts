@@ -47,6 +47,57 @@ it('suggests the chapter after the first passage of the entry written last', asy
   expect(suggestedPassage(await phone.entries.toArray())).toEqual({ b: 'RUT', c1: 2, c2: 2 })
 })
 
+const note = (on: JournalDB, text: string, id?: string, date?: string) =>
+  saveEntry({ ...draft(text, date), passages: [] }, id, on, on === phone ? 'phone' : 'pc')
+
+it('gives notes no number, and keeps your place', async () => {
+  const a = await write(phone, 'a')
+  tick()
+  const n = await note(phone, 'just a day')
+  await write(phone, 'b')
+  expect(await live(phone)).toEqual(['#0 just a day', '#1 a', '#2 b'])
+  tick()
+  await note(phone, 'later note')
+  expect(suggestedPassage(await phone.entries.toArray())).toEqual({ b: 'JHN', c1: 16, c2: 16 })
+  await write(phone, 'now with scripture', n)
+  await note(phone, 'a, now a note', a)
+  expect(await live(phone)).toEqual(['#0 a, now a note', '#0 later note', '#2 b', '#3 now with scripture'])
+})
+
+it('syncs notes, and only asks for the newer version when there are some', async () => {
+  await write(phone, 'a')
+  expect(JSON.parse(await exportJson(phone)).version).toBe(3)
+  await note(phone, 'one')
+  await note(pc, 'two')
+  expect(JSON.parse(await exportJson(phone)).version).toBe(4)
+  expect((await send(phone, pc)).renumbered).toEqual([])
+  await send(pc, phone)
+  expect(await live(pc)).toEqual(['#0 one', '#0 two', '#1 a'])
+  expect(await live(phone)).toEqual(await live(pc))
+})
+
+it.each([['note', 'scripture'], ['scripture', 'note']])('agrees when one device makes it a %s and the other then keeps the %s', async (first) => {
+  const id = await write(phone, 'start')
+  await write(phone, 'other')
+  await send(phone, pc)
+  tick()
+  await (first === 'note' ? note(phone, 'now a note', id) : write(phone, 'still scripture', id))
+  tick()
+  await (first === 'note' ? write(pc, 'still scripture', id) : note(pc, 'now a note', id))
+  const [a, b] = [await exportJson(phone), await exportJson(pc)]
+  await load(b, phone)
+  tick()
+  await load(a, pc)
+  for (let i = 0; i < 2; i++) { await send(phone, pc); await send(pc, phone) }
+  expect(await live(phone)).toEqual(await live(pc))
+  const all = await live(phone)
+  expect(all).toHaveLength(3)
+  expect(all).toContain('#0 now a note')
+  expect(all).toContain('#2 other')
+  expect(all.find((t) => t.endsWith('still scripture'))).toMatch(/^#[13] /)
+  expect(await send(phone, pc)).toMatchObject({ added: 0, updated: 0, bothEdited: 0, renumbered: [] })
+})
+
 it('copies entries and ticks, and importing twice changes nothing', async () => {
   await write(phone, 'grace')
   await setTicks(['GEN.1', 'GEN.2'], true, phone)
@@ -191,7 +242,7 @@ it('rejects wrong, damaged and newer files', async () => {
   expect(problem(good)).toBe('accepted')
   expect(problem('{oops')).toBe('not-journal')
   expect(problem('null')).toBe('not-journal')
-  expect(problem({ ...good, version: 4 })).toBe('newer')
+  expect(problem({ ...good, version: 5 })).toBe('newer')
   expect(problem({ ...good, version: 1 })).toBe('accepted') // from before formatting
   const { photos: _, ...before } = good
   expect(problem({ ...before, version: 2 })).toBe('accepted') // from before photos

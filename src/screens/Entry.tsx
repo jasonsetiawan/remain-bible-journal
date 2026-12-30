@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useSync } from '../cloud'
-import { cleanPhotos, deleteEntry, markdownOf, nextNumber, saveEntry, suggestedPassage, yearOf, type Draft, type Entry } from '../db'
+import { cleanPhotos, deleteEntry, isNote, markdownOf, nextNumber, saveEntry, suggestedPassage, yearOf, type Draft, type Entry } from '../db'
 import { shortDay, today } from '../lib/dates'
 import { isValidPassage, passageLabel } from '../lib/passages'
 import { photoIds, plainText, plainToMarkdown } from '../lib/richText'
@@ -15,7 +15,7 @@ function loadDraft(key: string): Saved | undefined {
   try {
     const d = JSON.parse(localStorage.getItem(key) ?? 'null') as (Saved & { format?: 'md' }) | null
     if (d && typeof d.text === 'string' && typeof d.title === 'string' && /^\d{4}-\d\d-\d\d$/.test(d.date) &&
-      d.passages.length > 0 && d.passages.every(isValidPassage)) {
+      Array.isArray(d.passages) && d.passages.every(isValidPassage)) {
       const { format, ...draft } = d
       return format === 'md' ? draft : { ...draft, text: plainToMarkdown(d.text) }
     }
@@ -74,7 +74,8 @@ export function EntryScreen({ id, entries, day, back }: { id?: string; entries: 
   // A new entry is only worth asking about once something has been typed.
   const dirty = id ? changed : !blank || !!draft.title.trim()
   const year = yearOf(draft.date)
-  const n = entry && yearOf(entry.date) === year ? entry.n : nextNumber(entries.filter((e) => e.id !== id), year)
+  const note = isNote(draft)
+  const n = entry?.n && yearOf(entry.date) === year ? entry.n : nextNumber(entries.filter((e) => e.id !== id), year)
 
   async function run(task: () => Promise<unknown>) {
     setBusy(true)
@@ -89,6 +90,8 @@ export function EntryScreen({ id, entries, day, back }: { id?: string; entries: 
   }
 
   const close = () => setOpen(undefined)
+  /** Without any scripture the entry is a note. */
+  const remove = (index: number) => change({ passages: draft.passages.filter((_, i) => i !== index) })
 
   return (
     <main className="editor">
@@ -106,7 +109,7 @@ export function EntryScreen({ id, entries, day, back }: { id?: string; entries: 
       </header>
 
       <div className="title">
-        <h1>#{n}</h1>
+        <h1>{note ? 'Note:' : `#${n}`}</h1>
         <input aria-label="Title" placeholder="Add a title" maxLength={60} autoComplete="off" value={draft.title}
           onChange={(e) => change({ title: e.target.value })} />
       </div>
@@ -116,13 +119,20 @@ export function EntryScreen({ id, entries, day, back }: { id?: string; entries: 
           <Icon name="calendar" /> {draft.date === today() ? `Today, ${shortDay(draft.date).split(', ')[1]}` : shortDay(draft.date)}
         </button>
         {draft.passages.map((p, index) => (
-          <button key={index} type="button" className="chip" onClick={() => setOpen({ kind: 'passage', index })}>
-            <Icon name="book" /> {passageLabel(p)}
-          </button>
+          <span key={index} className="chip removable">
+            <button type="button" onClick={() => setOpen({ kind: 'passage', index })}><Icon name="book" /> {passageLabel(p)}</button>
+            <button type="button" aria-label={`Remove ${passageLabel(p)}`} onClick={() => remove(index)}><Icon name="close" size={16} /></button>
+          </span>
         ))}
-        <button type="button" className="chip icon-only" aria-label="Add another passage"
-          onClick={() => setOpen({ kind: 'passage', index: draft.passages.length })}><Icon name="plus" /></button>
-        <button type="button" className="chip outlined" onClick={() => setOpen({ kind: 'background' })}><Icon name="info" /> Background</button>
+        {note ? (
+          <button type="button" className="chip outlined" onClick={() => setOpen({ kind: 'passage', index: 0 })}><Icon name="book" /> Add scripture</button>
+        ) : (
+          <>
+            <button type="button" className="chip icon-only" aria-label="Add another passage"
+              onClick={() => setOpen({ kind: 'passage', index: draft.passages.length })}><Icon name="plus" /></button>
+            <button type="button" className="chip outlined" onClick={() => setOpen({ kind: 'background' })}><Icon name="info" /> Background</button>
+          </>
+        )}
       </div>
 
       {error && <p className="alert" role="alert">{error}</p>}
@@ -133,16 +143,14 @@ export function EntryScreen({ id, entries, day, back }: { id?: string; entries: 
           onPick={(date) => { change({ date }); close() }} />
       )}
       {open?.kind === 'passage' && (
-        <PassagePicker value={draft.passages[open.index]} near={draft.passages.at(-1)!.b} onClose={close}
+        <PassagePicker value={draft.passages[open.index]} near={(draft.passages.at(-1) ?? suggestedPassage(entries)).b} onClose={close}
           onPick={(p) => {
             const passages = [...draft.passages]
             passages[open.index] = p
             change({ passages })
             close()
           }}
-          onRemove={draft.passages.length > 1 && open.index < draft.passages.length
-            ? () => { change({ passages: draft.passages.filter((_, i) => i !== open.index) }); close() }
-            : undefined} />
+          onRemove={open.index < draft.passages.length ? () => { remove(open.index); close() } : undefined} />
       )}
       {open?.kind === 'background' && <BackgroundSheet passages={draft.passages} email={account?.email} onClose={close} />}
       {open?.kind === 'discard' && (
@@ -156,8 +164,8 @@ export function EntryScreen({ id, entries, day, back }: { id?: string; entries: 
       )}
       {open?.kind === 'delete' && (
         <Sheet label="Delete entry" onClose={close}>
-          <h2>Delete #{entry!.n}?</h2>
-          <p className="muted">This can't be undone. Other entries keep their numbers. It's also deleted on your other {account ? 'devices when they sync' : 'device after the next import'}.</p>
+          <h2>Delete {entry!.n ? `#${entry!.n}` : 'this note'}?</h2>
+          <p className="muted">This can't be undone. {entry!.n > 0 && 'Other entries keep their numbers. '}It's also deleted on your other {account ? 'devices when they sync' : 'device after the next import'}.</p>
           <div className="pair">
             <button type="button" className="button plain" disabled={busy} onClick={() => void run(() => deleteEntry(id!))}>Delete</button>
             <button type="button" className="button" onClick={close}>Keep it</button>

@@ -1,7 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { useSync } from '../cloud'
-import { db, markdownOf, yearOf, type Entry } from '../db'
+import { db, headOf, isNote, markdownOf, newestFirst, yearOf, type Entry } from '../db'
 import { backupDue, lastExportAt, remindLater } from '../lib/backup'
 import { monthTitle, shortDay, today } from '../lib/dates'
 import { passageLabel } from '../lib/passages'
@@ -21,9 +21,15 @@ export function JournalScreen({ entries }: { entries: Entry[] }) {
   const signInAgain = !!cloud.account && (cloud.problem === 'again' || cloud.problem === 'other') && Date.now() >= Number(localStorage.getItem('signInLater'))
   const due = synced || signInAgain ? 0 : backupDue(entries)
   const year = yearOf(now)
-  const count = entries.filter((e) => yearOf(e.date) === year).length
+  const thisYear = entries.filter((e) => yearOf(e.date) === year)
+  const notes = thisYear.filter(isNote).length
+  const count = thisYear.length - notes
+  const counts = [
+    ...(count || !notes ? [count === 1 ? '1 entry' : `${count} entries`] : []),
+    ...(notes ? [notes === 1 ? '1 note' : `${notes} notes`] : []),
+  ].join(' and ')
   const months: { title: string; items: Entry[] }[] = []
-  for (const e of [...entries].sort((a, b) => b.date.localeCompare(a.date) || b.n - a.n)) {
+  for (const e of newestFirst(entries)) {
     const title = monthTitle(e.date)
     if (months.at(-1)?.title !== title) months.push({ title, items: [] })
     months.at(-1)!.items.push(e)
@@ -34,7 +40,7 @@ export function JournalScreen({ entries }: { entries: Entry[] }) {
       <header className="page-head">
         <div>
           <h1>Journal</h1>
-          <p className="muted">{count} {count === 1 ? 'entry' : 'entries'} in {year}</p>
+          <p className="muted">{counts} in {year}</p>
         </div>
         <div className="row">
           {entries.length > 0 && <RoundButton icon="search" label="Search" onClick={openSearch} />}
@@ -92,11 +98,11 @@ export function JournalScreen({ entries }: { entries: Entry[] }) {
           {m.items.map((e) => (
             <a key={e.id} className="card entry" href={`#/entry/${encodeURIComponent(e.id)}`}>
               <span className="entry-top">
-                <strong>#{e.n}{e.title && ` ${e.title}`}</strong>
+                <strong>{headOf(e)}</strong>
                 <span className="small muted">{e.date === now ? 'Today' : shortDay(e.date)}</span>
               </span>
               <Excerpt markdown={markdownOf(e)} />
-              <span className="small muted semibold">{e.passages.map(passageLabel).join(' · ')}</span>
+              {(!isNote(e) || e.title) && <span className="small muted semibold">{e.passages.map(passageLabel).join(' · ') || 'Note'}</span>}
               {e.conflictOf && <span className="small semibold">Second version, edited on another device</span>}
             </a>
           ))}

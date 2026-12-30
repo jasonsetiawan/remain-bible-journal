@@ -1,5 +1,5 @@
 import { BOOKS, getBook } from '../data/books'
-import { markdownOf, type Entry } from '../db'
+import { markdownOf, newestFirst, type Entry } from '../db'
 import type { Passage } from './passages'
 import { plainText } from './richText'
 
@@ -92,7 +92,7 @@ export type Searchable = { entry: Entry; text: string }[]
 
 /** Done once per visit, so typing stays quick in a long journal. */
 export const prepare = (entries: Entry[]): Searchable =>
-  [...entries].sort((a, b) => b.date.localeCompare(a.date) || b.n - a.n).map((entry) => ({ entry, text: plainText(markdownOf(entry)) }))
+  newestFirst(entries).map((entry) => ({ entry, text: plainText(markdownOf(entry)) }))
 
 /** Entries whose title and writing contain every word, or that include the scripture. Newest first. */
 export function search(all: Searchable, query: string): Result[] {

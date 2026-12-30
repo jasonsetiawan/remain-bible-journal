@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { BOOKS, getBook, type Book } from '../data/books'
-import { setTicks, type Entry, type Tick } from '../db'
+import { isNote, setTicks, type Entry, type Tick } from '../db'
 import { chapterKey, chapterKeys, journalChapters, percent } from '../lib/passages'
 import { Icon, Segments, Sheet } from '../ui'
 
@@ -8,7 +8,7 @@ export function TrackerScreen({ entries, ticks }: { entries: Entry[]; ticks: Tic
   const { full, part } = useMemo(() => journalChapters(entries.flatMap((e) => e.passages)), [entries])
   const mine = useMemo(() => new Set(ticks.filter((t) => t.read).map((t) => t.id)), [ticks])
   const [half, setHalf] = useState(() => {
-    const latest = entries.reduce<Entry | undefined>((a, e) => (!a || e.createdAt > a.createdAt ? e : a), undefined)
+    const latest = entries.filter((e) => !isNote(e)).reduce<Entry | undefined>((a, e) => (!a || e.createdAt > a.createdAt ? e : a), undefined)
     return getBook(latest?.passages[0]?.b ?? '')?.testament === 'NT' ? 1 : 0
   })
   const [openId, setOpenId] = useState<string>()

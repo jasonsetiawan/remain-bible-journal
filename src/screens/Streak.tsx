@@ -1,4 +1,4 @@
-import type { Entry } from '../db'
+import { newestFirst, type Entry } from '../db'
 import { WEEK, addDays, splitDay, today } from '../lib/dates'
 import { currentStreak, longestStreak } from '../lib/streak'
 import { Icon, Sheet, go } from '../ui'
@@ -31,8 +31,7 @@ export function StreakCard({ entries, onOpen }: { entries: Entry[]; onOpen: () =
 export function StreakCalendar({ entries, onClose }: { entries: Entry[]; onClose: () => void }) {
   const now = today()
   const written = daysWritten(entries)
-  const latest = new Map<string, Entry>()
-  for (const e of entries) if (e.n > (latest.get(e.date)?.n ?? 0)) latest.set(e.date, e)
+  const latest = new Map(newestFirst(entries).reverse().map((e) => [e.date, e]))
 
   return (
     <Sheet label="Days you wrote" onClose={onClose}>
@@ -52,7 +51,7 @@ export function StreakCalendar({ entries, onClose }: { entries: Entry[]; onClose
           </dl>
         )}
       </Month>
-      <p className="small muted">Filled days have an entry. Tap one to open it, or tap an empty day to write for it.</p>
+      <p className="small muted">Filled days have an entry or a note. Tap one to open it, or tap an empty day to write for it.</p>
     </Sheet>
   )
 }

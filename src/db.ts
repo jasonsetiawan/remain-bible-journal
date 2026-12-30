@@ -4,7 +4,7 @@ import { photoIds, plainToMarkdown } from './lib/richText'
 
 export interface Entry {
   id: string
-  /** The number in its title, counted per calendar year. */
+  /** The number in its title, counted per calendar year. 0 for a note, which is an entry without a scripture. */
   n: number
   /** When `n` was last assigned. Import can renumber, so numbers merge on their own. */
   nAt: number
@@ -102,14 +102,23 @@ export function deviceId(): string {
 
 export const yearOf = (day: string) => day.slice(0, 4)
 
+export const isNote = (e: Pick<Entry, 'passages'>) => e.passages.length === 0
+
+/** "#12 Letting go", or a note's own title. */
+export const headOf = (e: Entry) => (isNote(e) ? e.title || 'Note' : `#${e.n}${e.title && ` ${e.title}`}`)
+
+/** By day, then by when they were written. */
+export const newestFirst = (entries: Entry[]) =>
+  [...entries].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt || b.n - a.n)
+
 /** The next free number in a year. Expects entries that aren't deleted. */
 export function nextNumber(live: Entry[], year: string): number {
   return live.reduce((max, e) => (yearOf(e.date) === year ? Math.max(max, e.n) : max), 0) + 1
 }
 
-/** Follows the first passage of the entry written last, so a side passage doesn't change your place. */
+/** Follows the first passage of the entry written last, so a side passage doesn't change your place. Neither does a note. */
 export function suggestedPassage(live: Entry[]): Passage {
-  const last = live.reduce<Entry | undefined>((a, e) => (!a || e.createdAt > a.createdAt ? e : a), undefined)
+  const last = live.filter((e) => !isNote(e)).reduce<Entry | undefined>((a, e) => (!a || e.createdAt > a.createdAt ? e : a), undefined)
   return last?.passages[0] ? nextChapter(last.passages[0]) : { b: 'GEN', c1: 1, c2: 1 }
 }
 
@@ -147,7 +156,9 @@ export async function saveEntry(draft: Draft, id?: string, on = db, device = dev
     const old = id ? await on.entries.get(id) : undefined
     const now = Date.now()
     let { n, nAt } = old ?? { n: 0, nAt: now }
-    if (!old || old.deletedAt || yearOf(old.date) !== yearOf(draft.date)) {
+    if (isNote(draft)) {
+      if (n) [n, nAt] = [0, Math.max(now, nAt + 1)]
+    } else if (!n || !old || old.deletedAt || yearOf(old.date) !== yearOf(draft.date)) {
       const others = await on.entries.filter((e) => !e.deletedAt && e.id !== old?.id).toArray()
       n = nextNumber(others, yearOf(draft.date))
       nAt = Math.max(now, nAt + 1)
@@ -170,7 +181,7 @@ export async function saveEntry(draft: Draft, id?: string, on = db, device = dev
     const missed = old && base && !old.deletedAt && Object.entries(old.vv).some(([d, count]) => count > (base[d] ?? 0))
     if (missed && JSON.stringify([old.title, old.date, old.passages, markdownOf(old)]) !== JSON.stringify([entry.title, entry.date, entry.passages, entry.text])) {
       const live = await on.entries.filter((e) => !e.deletedAt).toArray()
-      await on.entries.put({ ...secondVersion(old), n: nextNumber(live, yearOf(old.date)), nAt: now })
+      await on.entries.put({ ...secondVersion(old), n: isNote(old) ? 0 : nextNumber(live, yearOf(old.date)), nAt: now })
     }
     return entry.id
   })
