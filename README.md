@@ -63,6 +63,7 @@ Google's terms for Gemini say 18 or older, not for consumer use, and the paid ve
 - **The next scripture** follows the first passage of the entry written last.
 - **The tracker** ticks a chapter once journal entries cover every verse, or when it's ticked by hand.
 - **Import** adds to the journal, and so does syncing. If an entry was edited on both devices, both versions are kept.
+- **Updates** install by themselves when the app is reopened or returned to, but only on the Journal or Tracker screen (`src/update.ts`).
 - **Changing the database:** never edit a released version in `src/db.ts`; add a new one.
 
 ## Where things are
