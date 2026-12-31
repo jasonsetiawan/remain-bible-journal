@@ -170,6 +170,7 @@ function ImportCheck({ name, summary: s, onImport, onClose }: {
     [t('Deleted entries'), s.deleted],
     [t('New photos'), s.photos],
     [t('Chapters changed by hand'), s.ticks],
+    [t('Reading plans'), s.plans],
   ] as const).filter(([, n]) => n > 0)
   const nothing = !rows.length && !s.renumbered.length && !s.bothEdited
 

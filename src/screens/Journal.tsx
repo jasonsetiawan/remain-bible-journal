@@ -1,19 +1,20 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useState } from 'react'
 import { useSync } from '../cloud'
-import { db, headOf, isNote, markdownOf, newestFirst, yearOf, type Entry } from '../db'
+import { db, headOf, isNote, markdownOf, newestFirst, yearOf, type Entry, type PlanPlace } from '../db'
 import { backupDue, lastExportAt, remindLater } from '../lib/backup'
 import { monthTitle, shortDay, today } from '../lib/dates'
 import { passageLabel } from '../lib/passages'
 import { photoIds, plainText } from '../lib/richText'
 import { t } from '../text'
 import { Icon, RoundButton, go } from '../ui'
+import { NextReading } from './Plans'
 import { AboutLink } from './Settings'
 import { openSearch } from './Search'
 import { GoogleButton } from './Google'
 import { StreakCalendar, StreakCard } from './Streak'
 
-export function JournalScreen({ entries }: { entries: Entry[] }) {
+export function JournalScreen({ entries, plans }: { entries: Entry[]; plans: PlanPlace[] }) {
   const now = today()
   const [calendar, setCalendar] = useState(false)
   const [, setPostponed] = useState(false)
@@ -65,6 +66,7 @@ export function JournalScreen({ entries }: { entries: Entry[] }) {
       )}
 
       {entries.length > 0 && <StreakCard entries={entries} onOpen={() => setCalendar(true)} />}
+      {entries.length > 0 && <NextReading places={plans} />}
       {calendar && <StreakCalendar entries={entries} onClose={() => setCalendar(false)} />}
 
       {signInAgain && (

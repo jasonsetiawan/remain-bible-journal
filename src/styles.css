@@ -283,6 +283,15 @@ mark { background: none; color: var(--text); font-weight: 700; }
 
 /* Sync and backup */
 .bar-title { flex: 1; padding-right: 52px; text-align: center; font-size: 18px; line-height: 26px; font-weight: 700; letter-spacing: 0; }
+/* Reading plans */
+.plan .track { background: var(--high); }
+.plan .track i { background: var(--text); }
+.plan .pill { background: var(--high); }
+.plan-row { width: 100%; padding: 16px 18px; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; }
+.plan-row > span { display: flex; flex-direction: column; gap: 2px; }
+.plan-row strong { font-size: 18px; line-height: 26px; }
+.plan-row.now { box-shadow: inset 0 0 0 2px var(--text); }
+
 /* Language settings */
 .settings { padding: 8px 20px; border-radius: 28px; }
 .settings > button { width: 100%; min-height: 53px; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; }

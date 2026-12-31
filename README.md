@@ -62,7 +62,8 @@ Google's terms for Gemini say 18 or older, not for consumer use, and the paid ve
 - **Photos** are shrunk to about 300 KB and kept apart from the text, which refers to them as `![](photo:<id>)`. Ones no entry or draft uses are deleted.
 - **The backup reminder** appears after 10 entries written on a device since its last export. "Later" hides it for a week. It stays away while syncing works.
 - **Search** finds entries containing every word typed (from the start of a word), or that include the scripture typed. It ignores capitals and accents.
-- **The next scripture** follows the first passage of the entry written last.
+- **The next scripture** is the plan's next reading. Without a plan, it follows the first passage of the entry written last.
+- **Reading plans** (`src/lib/plans.ts`) are premade and followed one at a time. Switching keeps the old plan's place. A day is done once its whole reading has been written about since the plan was chosen, or with "Mark as read", which also ticks its chapters. A missed day waits. Never change the days or books of a plan people follow, since their place is a day number.
 - **The tracker** ticks a chapter once journal entries cover every verse, or when it's ticked by hand.
 - **Import** adds to the journal, and so does syncing. If an entry was edited on both devices, both versions are kept.
 - **Updates** install by themselves when the app is reopened or returned to, but only on the Journal or Tracker screen (`src/update.ts`).
@@ -73,7 +74,7 @@ Google's terms for Gemini say 18 or older, not for consumer use, and the paid ve
 | Path | Contents |
 |---|---|
 | `about.html`, `tentang.html` | About and privacy in English and Indonesian, which Google's sign-in setup links to. Keep it true when the use of Google data changes |
-| `src/screens` | Journal, entry, search, pickers, tracker and settings, with sync and backup |
+| `src/screens` | Journal, entry, search, pickers, tracker, plans and settings, with sync and backup |
 | `src/text.ts` | The app's words in both languages |
 | `src/lib/language.ts` | The two language settings |
 | `src/db.ts` | Local database, numbering and saving |
@@ -84,6 +85,7 @@ Google's terms for Gemini say 18 or older, not for consumer use, and the paid ve
 | `server/background.ts` | What Gemini is asked, the limits and saved answers |
 | `src/background.ts` | Backgrounds and answers on the device |
 | `src/lib/passages.ts` | Passage labels, picking and tracker sums |
+| `src/lib/plans.ts` | The reading plans and each day's reading |
 | `src/lib/richText.ts` | Formatted text to Markdown and back |
 | `src/lib/streak.ts` | Current and longest streak |
 | `src/lib/search.ts` | Finding entries by word or scripture |

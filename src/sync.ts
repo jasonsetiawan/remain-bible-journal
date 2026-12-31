@@ -1,11 +1,12 @@
 import { z } from 'zod'
-import { db, isNote, joinEdits, nextNumber, secondVersion, yearOf, type Entry, type JournalDB, type Photo, type Tick } from './db'
+import { db, isNote, joinEdits, nextNumber, secondVersion, yearOf, type Entry, type JournalDB, type Photo, type PlanPlace, type Tick } from './db'
 import { isValidPassage, onlyInTb } from './lib/passages'
 import { photoIds } from './lib/richText'
 
 interface Records {
   entries: Entry[]
   ticks: Tick[]
+  plans: PlanPlace[]
 }
 
 export interface JournalData extends Records {
@@ -19,6 +20,7 @@ export interface ImportSummary {
   /** Edited on both devices: both versions are kept. */
   bothEdited: number
   ticks: number
+  plans: number
   photos: number
   /** Entries that had to take a new number. */
   renumbered: { from: number; to: number }[]
@@ -106,7 +108,7 @@ function fixNumbers(all: Map<string, Entry>, now: number): ImportSummary['renumb
 export function merge(mine: Records & { photoIds: string[] }, theirs: JournalData, now = Date.now()): { changes: JournalData; summary: ImportSummary } {
   const before = new Map(mine.entries.map((e) => [e.id, e]))
   const all = new Map(before)
-  const summary: ImportSummary = { added: 0, updated: 0, deleted: 0, bothEdited: 0, ticks: 0, photos: 0, renumbered: [] }
+  const summary: ImportSummary = { added: 0, updated: 0, deleted: 0, bothEdited: 0, ticks: 0, plans: 0, photos: 0, renumbered: [] }
 
   for (const incoming of theirs.entries) {
     const current = all.get(incoming.id)
@@ -132,6 +134,14 @@ export function merge(mine: Records & { photoIds: string[] }, theirs: JournalDat
   })
   summary.ticks = ticks.filter((t) => t.read !== (myTicks.get(t.id)?.read ?? false)).length
 
+  const myPlans = new Map(mine.plans.map((p) => [p.id, p]))
+  const plans = theirs.plans.filter((p) => {
+    const current = myPlans.get(p.id)
+    if (!current || p.updatedAt !== current.updatedAt) return !current || p.updatedAt > current.updatedAt
+    return p.day > current.day || (p.day === current.day && p.since > current.since)
+  })
+  summary.plans = plans.length
+
   const entries = [...all.values()].filter((e) => {
     const old = before.get(e.id)
     return !old || stable(old) !== stable(e)
@@ -141,21 +151,23 @@ export function merge(mine: Records & { photoIds: string[] }, theirs: JournalDat
   const have = new Set(mine.photoIds)
   const photos = theirs.photos.filter((p) => used.has(p.id) && !have.has(p.id))
   summary.photos = photos.length
-  return { changes: { entries, ticks, photos }, summary }
+  return { changes: { entries, ticks, plans, photos }, summary }
 }
 
 /** Several journals as one, with the last one's changes summed up. Nothing is saved. */
 export function combine(journals: JournalData[]): JournalData & { summary: ImportSummary } {
   const entries = new Map<string, Entry>()
   const ticks = new Map<string, Tick>()
-  let summary: ImportSummary = { added: 0, updated: 0, deleted: 0, bothEdited: 0, ticks: 0, photos: 0, renumbered: [] }
+  const plans = new Map<string, PlanPlace>()
+  let summary: ImportSummary = { added: 0, updated: 0, deleted: 0, bothEdited: 0, ticks: 0, plans: 0, photos: 0, renumbered: [] }
   for (const journal of journals) {
-    const got = merge({ entries: [...entries.values()], ticks: [...ticks.values()], photoIds: [] }, journal)
+    const got = merge({ entries: [...entries.values()], ticks: [...ticks.values()], plans: [...plans.values()], photoIds: [] }, journal)
     got.changes.entries.forEach((e) => entries.set(e.id, e))
     got.changes.ticks.forEach((t) => ticks.set(t.id, t))
+    got.changes.plans.forEach((p) => plans.set(p.id, p))
     summary = got.summary
   }
-  return { entries: [...entries.values()], ticks: [...ticks.values()], photos: [], summary }
+  return { entries: [...entries.values()], ticks: [...ticks.values()], plans: [...plans.values()], photos: [], summary }
 }
 
 // ---- The file ----
@@ -203,12 +215,19 @@ const fileSchema = z.object({
     read: z.boolean(),
     updatedAt: z.number(),
   })),
+  // Added without a new version number: older versions of the app skip it.
+  plans: z.array(z.object({
+    id: z.string().min(1),
+    day: z.number().int().positive(),
+    since: z.number().nonnegative(),
+    updatedAt: z.number(),
+  })).default([]),
   photos: z.array(photoSchema).default([]),
 })
 
 const readAll = async (on: JournalDB) => {
-  const [entries, ticks, photoIds] = await Promise.all([on.entries.toArray(), on.ticks.toArray(), on.photos.toCollection().primaryKeys()])
-  return { entries, ticks, photoIds }
+  const [entries, ticks, plans, photoIds] = await Promise.all([on.entries.toArray(), on.ticks.toArray(), on.plans.toArray(), on.photos.toCollection().primaryKeys()])
+  return { entries, ticks, plans, photoIds }
 }
 
 async function usedPhotos(entries: Entry[], on: JournalDB): Promise<JournalData['photos']> {
@@ -218,16 +237,16 @@ async function usedPhotos(entries: Entry[], on: JournalDB): Promise<JournalData[
 }
 
 export async function exportJson(on = db): Promise<string> {
-  const data = await on.transaction('r', on.entries, on.ticks, on.photos, on.thumbs, async () => {
-    const { entries, ticks } = await readAll(on)
-    return { entries, ticks, photos: await usedPhotos(entries, on) }
+  const data = await on.transaction('r', on.entries, on.ticks, on.plans, on.photos, on.thumbs, async () => {
+    const { entries, ticks, plans } = await readAll(on)
+    return { entries, ticks, plans, photos: await usedPhotos(entries, on) }
   })
-  return journalJson(data.entries, data.ticks, data.photos)
+  return journalJson(data)
 }
 
-export const journalJson = (entries: Entry[], ticks: Tick[], photos: JournalData['photos'] = []) =>
+export const journalJson = ({ entries, ticks, plans, photos = [] }: Records & Partial<JournalData>) =>
   // The lowest version that fits, so a device that hasn't updated yet can still read it.
-  JSON.stringify(fileSchema.parse({ format: FORMAT, version: entries.some((e) => e.passages.some(onlyInTb)) ? VERSION : entries.some((e) => !e.n) ? 4 : 3, exportedAt: new Date().toISOString(), entries, ticks, photos }))
+  JSON.stringify(fileSchema.parse({ format: FORMAT, version: entries.some((e) => e.passages.some(onlyInTb)) ? VERSION : entries.some((e) => !e.n) ? 4 : 3, exportedAt: new Date().toISOString(), entries, ticks, plans, photos }))
 
 /** One photo as kept in Google Drive. Undefined if it can't be used. */
 export function parsePhoto(text = ''): JournalData['photos'][number] | undefined {
@@ -258,18 +277,19 @@ export function parseFile(text: string): JournalData {
   if (typeof head.version === 'number' && head.version > VERSION) throw new FileError('newer')
   const result = fileSchema.safeParse(raw)
   if (!result.success) throw new FileError('damaged')
-  const { entries, ticks, photos } = result.data
-  return { entries, ticks, photos }
+  const { entries, ticks, plans, photos } = result.data
+  return { entries, ticks, plans, photos }
 }
 
 export const previewImport = async (data: JournalData, on = db) => merge(await readAll(on), data).summary
 
 /** All or nothing: if anything fails, the journal is unchanged. */
 export async function applyImport(data: JournalData, on = db): Promise<ImportSummary> {
-  return on.transaction('rw', on.entries, on.ticks, on.photos, on.thumbs, async () => {
+  return on.transaction('rw', on.entries, on.ticks, on.plans, on.photos, on.thumbs, async () => {
     const { changes, summary } = merge(await readAll(on), data)
     await on.entries.bulkPut(changes.entries)
     await on.ticks.bulkPut(changes.ticks)
+    await on.plans.bulkPut(changes.plans)
     await on.photos.bulkPut(changes.photos.map(({ id, data }) => ({ id, data })))
     await on.thumbs.bulkPut(changes.photos.map(({ id, thumb }) => ({ id, data: thumb })))
     return summary

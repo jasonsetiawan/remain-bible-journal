@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { useSync } from '../cloud'
-import { cleanPhotos, deleteEntry, isNote, markdownOf, nextNumber, saveEntry, suggestedPassage, yearOf, type Draft, type Entry } from '../db'
+import { cleanPhotos, deleteEntry, isNote, markdownOf, nextNumber, nextScriptures, saveEntry, suggestedPassage, yearOf, type Draft, type Entry, type PlanPlace } from '../db'
 import { shortDay, today } from '../lib/dates'
 import { isValidPassage, passageLabel } from '../lib/passages'
 import { photoIds, plainText, plainToMarkdown } from '../lib/richText'
@@ -26,7 +26,7 @@ function loadDraft(key: string): Saved | undefined {
 
 type Open = { kind: 'date' } | { kind: 'passage'; index: number } | { kind: 'background' } | { kind: 'discard' } | { kind: 'delete' }
 
-export function EntryScreen({ id, entries, day, back }: { id?: string; entries: Entry[]; day?: string; back: string }) {
+export function EntryScreen({ id, entries, plans, day, back }: { id?: string; entries: Entry[]; plans: PlanPlace[]; day?: string; back: string }) {
   const current = id ? entries.find((e) => e.id === id) : undefined
   // Syncing can delete or change this entry while it's open here. The writing on screen stays.
   const [opened] = useState(current)
@@ -37,7 +37,7 @@ export function EntryScreen({ id, entries, day, back }: { id?: string; entries: 
   const key = `draft:${id ?? (start ? `new:${start}` : 'new')}`
   const [original] = useState<Draft>(() => entry
     ? { title: entry.title, date: entry.date, passages: entry.passages, text: markdownOf(entry) }
-    : { title: '', date: start ?? today(), passages: [suggestedPassage(entries)], text: '' })
+    : { title: '', date: start ?? today(), passages: nextScriptures(entries, plans), text: '' })
   const [{ base = opened?.vv, ...restored }] = useState<Saved>(() => loadDraft(key) ?? original)
   const [draft, setDraft] = useState<Draft>(restored)
   // The editor can report a change before the screen redraws, so changes build on this.

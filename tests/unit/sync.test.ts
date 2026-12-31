@@ -102,7 +102,7 @@ it('copies entries and ticks, and importing twice changes nothing', async () => 
   await write(phone, 'grace')
   await setTicks(['GEN.1', 'GEN.2'], true, phone)
   expect(await send(phone, pc)).toMatchObject({ added: 1, ticks: 2 })
-  expect(await send(phone, pc)).toEqual({ added: 0, updated: 0, deleted: 0, bothEdited: 0, ticks: 0, photos: 0, renumbered: [] })
+  expect(await send(phone, pc)).toEqual({ added: 0, updated: 0, deleted: 0, bothEdited: 0, ticks: 0, plans: 0, photos: 0, renumbered: [] })
   tick()
   await setTicks(['GEN.1'], false, pc)
   await send(pc, phone)

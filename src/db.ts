@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
-import { nextChapter, type Passage } from './lib/passages'
+import { journalChapters, nextChapter, type Passage } from './lib/passages'
+import { followed, planOf, readingKeys, readingOf } from './lib/plans'
 import { t } from './text'
 import { photoIds, plainToMarkdown } from './lib/richText'
 
@@ -31,6 +32,17 @@ export interface Tick {
   /** "JHN.3" */
   id: string
   read: boolean
+  updatedAt: number
+}
+
+/** Someone's place in a reading plan. Kept when they switch, so they can go back to it. */
+export interface PlanPlace {
+  /** See lib/plans.ts. */
+  id: string
+  /** The day to read next, from 1. One past the last day once finished. */
+  day: number
+  /** When it was chosen, for the plan being followed. 0 for the others. */
+  since: number
   updatedAt: number
 }
 
@@ -72,6 +84,7 @@ export interface SavedBackground {
 export class JournalDB extends Dexie {
   entries!: EntityTable<Entry, 'id'>
   ticks!: EntityTable<Tick, 'id'>
+  plans!: EntityTable<PlanPlace, 'id'>
   photos!: EntityTable<Photo, 'id'>
   /** Small versions, so the entry list doesn't load every full picture. */
   thumbs!: EntityTable<Photo, 'id'>
@@ -80,11 +93,13 @@ export class JournalDB extends Dexie {
 
   constructor(name = 'bible-journal-2') {
     super(name)
-    // Never edit a released version; add this.version(5) for changes.
+    // Never edit a released version; add this.version(6) for changes.
     this.version(1).stores({ entries: 'id', ticks: 'id' })
     this.version(2).stores({ photos: 'id', thumbs: 'id' })
     this.version(3).stores({ cloud: 'id' })
     this.version(4).stores({ backgrounds: 'id' })
+    // The version before this one skipped plans in the files it read from Google, so they're all read once more.
+    this.version(5).stores({ plans: 'id' }).upgrade((tx) => tx.table('cloud').toCollection().modify({ seen: {} }))
   }
 }
 
@@ -125,6 +140,12 @@ export function suggestedPassage(live: Entry[]): Passage {
   return last?.passages[0] ? nextChapter(last.passages[0]) : { b: 'GEN', c1: 1, c2: 1 }
 }
 
+/** What a new entry starts with: the plan's next reading, or else the next chapter. */
+export function nextScriptures(live: Entry[], places: PlanPlace[]): Passage[] {
+  const now = followed(places)
+  return now && !now.finished ? readingOf(now.plan, now.place.day) : [suggestedPassage(live)]
+}
+
 /** The writing as Markdown, whenever it was written. */
 export const markdownOf = (e: Pick<Entry, 'text' | 'format'>) => (e.format === 'md' ? e.text : plainToMarkdown(e.text))
 
@@ -155,7 +176,7 @@ export function secondVersion(e: Entry): Entry {
  * `base` is the edit history the writing started from. If syncing brought in another device's edit since then, both versions are kept.
  */
 export async function saveEntry(draft: Draft, id?: string, on = db, device = deviceId(), base?: Edits): Promise<string> {
-  return on.transaction('rw', on.entries, async () => {
+  return on.transaction('rw', on.entries, on.plans, async () => {
     const old = id ? await on.entries.get(id) : undefined
     const now = Date.now()
     let { n, nAt } = old ?? { n: 0, nAt: now }
@@ -186,6 +207,7 @@ export async function saveEntry(draft: Draft, id?: string, on = db, device = dev
       const live = await on.entries.filter((e) => !e.deletedAt).toArray()
       await on.entries.put({ ...secondVersion(old), n: isNote(old) ? 0 : nextNumber(live, yearOf(old.date)), nAt: now })
     }
+    await followWriting(on)
     return entry.id
   })
 }
@@ -197,6 +219,44 @@ export async function deleteEntry(id: string, on = db, device = deviceId()): Pro
     const now = Date.now()
     await on.entries.put({ ...old, title: '', text: '', passages: [], updatedAt: now, deletedAt: now, vv: bump(old.vv, device) })
   })
+}
+
+// ---- Reading plans ----
+
+/** Later than what it replaces, even if another device's clock runs ahead. */
+const later = (place?: PlanPlace) => Math.max(Date.now(), (place?.updatedAt ?? 0) + 1)
+
+/** Follows a plan from where it was left, or stops following any. */
+export async function choosePlan(id?: string, on = db): Promise<void> {
+  await on.transaction('rw', on.plans, async () => {
+    for (const place of await on.plans.filter((p) => p.since > 0).toArray()) await on.plans.put({ ...place, since: 0, updatedAt: later(place) })
+    const plan = id && planOf(id)
+    if (!plan) return
+    const old = await on.plans.get(plan.id)
+    await on.plans.put({ id: plan.id, day: old && old.day <= plan.days ? old.day : 1, since: Date.now(), updatedAt: later(old) })
+  })
+}
+
+/** Moves to another day and ticks its chapters, or unticks them to undo that. */
+export async function moveInPlan(id: string, day: number, chapters: string[], read: boolean, on = db): Promise<void> {
+  await on.transaction('rw', on.plans, on.ticks, async () => {
+    const place = await on.plans.get(id)
+    if (!place) return
+    await on.plans.put({ ...place, day, updatedAt: later(place) })
+    await setTicks(chapters, read, on)
+  })
+}
+
+/** A day is done once everything in its reading has been written about since the plan was chosen, in one entry or several. */
+async function followWriting(on: JournalDB): Promise<void> {
+  const now = followed(await on.plans.toArray())
+  if (!now || now.finished) return
+  const { plan, place } = now
+  const written = await on.entries.filter((e) => !e.deletedAt && e.createdAt >= place.since).toArray()
+  const { full } = journalChapters(written.flatMap((e) => e.passages))
+  let { day } = place
+  while (day <= plan.days && readingKeys(plan, day).every((key) => full.has(key))) day++
+  if (day > place.day) await on.plans.put({ ...place, day, updatedAt: later(place) })
 }
 
 const savedDrafts = () => Object.keys(localStorage).filter((k) => k.startsWith('draft:')).map((k) => localStorage.getItem(k) ?? '')

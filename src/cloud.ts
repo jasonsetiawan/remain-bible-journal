@@ -1,7 +1,7 @@
 import { liveQuery } from 'dexie'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useSyncExternalStore } from 'react'
-import { db, deviceId, type Cloud, type Entry, type JournalDB, type Tick } from './db'
+import { db, deviceId, type Cloud, type Entry, type JournalDB, type PlanPlace, type Tick } from './db'
 import { SyncError, createFile, endSession, listFiles, readFile, removeFile, signedInAs, updateFile, type Account, type DriveFile, type SyncProblem } from './lib/drive'
 import { journalChapters } from './lib/passages'
 import { photoIds } from './lib/richText'
@@ -17,13 +17,14 @@ const DAY_MS = 86_400_000
 // ---- What hasn't reached Google yet ----
 
 /** One short text per record that changes whenever the record does. */
-function stamps({ entries, ticks }: { entries: Entry[]; ticks: Tick[] }): Record<string, string> {
+function stamps({ entries, ticks, plans }: { entries: Entry[]; ticks: Tick[]; plans: PlanPlace[] }): Record<string, string> {
   const out: Record<string, string> = {}
   for (const e of entries) out[e.id] = `${e.n}.${e.nAt}.${Object.entries(e.vv).sort(([a], [b]) => (a < b ? -1 : 1)).join(';')}`
   for (const t of ticks) out[t.id] = `${t.updatedAt}.${t.read}`
+  for (const p of plans) out[`plan ${p.id}`] = `${p.updatedAt}.${p.day}.${p.since}`
   return out
 }
-const readRecords = async (on: JournalDB) => ({ entries: await on.entries.toArray(), ticks: await on.ticks.toArray() })
+const readRecords = async (on: JournalDB) => ({ entries: await on.entries.toArray(), ticks: await on.ticks.toArray(), plans: await on.plans.toArray() })
 const missingFrom = (now: Record<string, string>, ...kept: (Record<string, string> | undefined)[]) =>
   Object.keys(now).filter((id) => !kept.some((k) => k?.[id] === now[id])).length
 
@@ -104,7 +105,7 @@ export const syncOnce = (on = db, device = deviceId()) => alone(async () => {
   const now = stamps(records)
   const mine = files.find((f) => f.name === journalName(device))
   if (missingFrom(now, start.pushed) || !mine) {
-    const json = journalJson(records.entries, records.ticks)
+    const json = journalJson(records)
     const id = mine?.id ?? start.fileId
     const sent = (id && await updateFile(id, json)) || await createFile(journalName(device), json)
     if (sent.md5Checksum) seen[sent.id] = sent.md5Checksum
@@ -133,7 +134,7 @@ const liveCount = (entries: Entry[]) => entries.filter((e) => !e.deletedAt).leng
 /** What signing in would do to the journal on this device. Changes nothing. */
 export async function previewJoin(on = db): Promise<JoinPreview> {
   const who = await signedInAs(true)
-  const { entries, ticks } = await readRecords(on)
+  const { entries, ticks, plans } = await readRecords(on)
   const live = entries.filter((e) => !e.deletedAt)
   const chapters = new Set(ticks.filter((t) => t.read).map((t) => t.id))
   for (const key of journalChapters(live.flatMap((e) => e.passages)).full) chapters.add(key)
@@ -146,7 +147,7 @@ export async function previewJoin(on = db): Promise<JoinPreview> {
   }
   const theirs = combine(found)
   if (theirs.entries.length || theirs.ticks.length) {
-    const { entries: all, summary } = combine([{ entries, ticks, photos: [] }, theirs])
+    const { entries: all, summary } = combine([{ entries, ticks, plans, photos: [] }, theirs])
     preview.theirs = { entries: liveCount(theirs.entries), together: liveCount(all), summary }
   }
   return preview
