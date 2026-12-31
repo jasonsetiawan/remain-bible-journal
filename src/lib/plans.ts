@@ -6,6 +6,8 @@ import { chapterKey, passageLabel, type Passage } from './passages'
 export interface Plan {
   id: string
   name: Text
+  /** Who it suits, to help someone choose. */
+  help: Text
   info: Text
   days: number
   /** Its first and last book. */
@@ -15,11 +17,31 @@ export interface Plan {
 
 /** Never change the days or books of a plan people follow: their place is a day number. Add a new plan instead. */
 export const PLANS: Plan[] = [
-  { id: 'gospels', name: 'The Gospels', info: '30 days, about 3 chapters a day', days: 30, from: 'MAT', to: 'JHN' },
-  { id: 'proverbs', name: 'Proverbs', info: '31 days, 1 chapter a day', days: 31, from: 'PRO', to: 'PRO' },
-  { id: 'psalms', name: 'Psalms', info: '60 days, 2 or 3 chapters a day', days: 60, from: 'PSA', to: 'PSA' },
-  { id: 'nt', name: 'New Testament', info: '90 days, about 3 chapters a day', days: 90, from: 'MAT', to: 'REV' },
-  { id: 'bible', name: 'Whole Bible', info: '365 days, 3 or 4 chapters a day', days: 365, from: 'GEN', to: 'REV' },
+  {
+    id: 'gospels', name: 'The Gospels',
+    help: 'New to the Bible? Start here, with the life of Jesus.',
+    info: '30 days, about 3 chapters a day', days: 30, from: 'MAT', to: 'JHN',
+  },
+  {
+    id: 'proverbs', name: 'Proverbs',
+    help: 'Short on time? Read one chapter of practical wisdom a day.',
+    info: '31 days, 1 chapter a day', days: 31, from: 'PRO', to: 'PRO',
+  },
+  {
+    id: 'psalms', name: 'Psalms',
+    help: 'Looking for words to pray? The Psalms can help.',
+    info: '60 days, 2 or 3 chapters a day', days: 60, from: 'PSA', to: 'PSA',
+  },
+  {
+    id: 'nt', name: 'New Testament',
+    help: 'Ready for more? Read from the birth of Jesus to Revelation.',
+    info: '90 days, about 3 chapters a day', days: 90, from: 'MAT', to: 'REV',
+  },
+  {
+    id: 'bible', name: 'Whole Bible',
+    help: 'Want to see the whole story? Read it all in a year.',
+    info: '365 days, 3 or 4 chapters a day', days: 365, from: 'GEN', to: 'REV',
+  },
 ]
 export const planOf = (id: string) => PLANS.find((p) => p.id === id)
 

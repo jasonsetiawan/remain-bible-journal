@@ -155,7 +155,7 @@ export function GoogleCard({ result, onExport }: { result: string; onExport: () 
         <section className="card action">
           <div>
             <h2>{t('Sync with Google')}</h2>
-            <p className="muted" role="status">{checking ? t('Checking your Google account…') : t("Keep the same journal on all your devices. It's saved in your own Google Drive, and no one else using Remain can see it.")}</p>
+            <p className="muted" role="status">{checking ? t('Checking your Google account…') : t("Using more than one device? Sign in to keep your journal the same on all of them. It's saved in your own Google Drive, and no one else using Remain can see it.")}</p>
           </div>
           {!checking && <GoogleButton onError={setProblem} />}
         </section>

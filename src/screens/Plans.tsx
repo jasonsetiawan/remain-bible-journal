@@ -10,7 +10,7 @@ export function PlanCard({ places, onRead }: { places: PlanPlace[]; onRead: (pla
   if (!now) {
     return (
       <section className="card action">
-        <div><h2>{t('Follow a reading plan')}</h2><p className="muted">{t('One small reading at a time. If you miss a day, it waits for you.')}</p></div>
+        <div><h2>{t('Follow a reading plan')}</h2><p className="muted">{t('Unsure where to start? A reading plan helps you read a little each day. If you miss a day, it waits for you.')}</p></div>
         <button type="button" className="button" onClick={() => go('/plans')}>{t('Choose a plan')}</button>
       </section>
     )
@@ -83,7 +83,8 @@ export function PlansScreen({ places }: { places: PlanPlace[] }) {
           <button key={plan.id} type="button" className={now?.plan === plan ? 'card plan-row now' : 'card plan-row'} onClick={() => setOpen(plan)}>
             <span>
               <strong>{t(plan.name)}</strong>
-              <span className="muted">{t(plan.info)}</span>
+              <span className="muted">{t(plan.help)}</span>
+              <span className="small muted">{t(plan.info)}</span>
               {state(plan) && <span className="small semibold">{state(plan)}</span>}
             </span>
             <Icon name="forward" size={18} />
@@ -103,7 +104,7 @@ export function PlansScreen({ places }: { places: PlanPlace[] }) {
         </Sheet>
       ) : open && (
         <Sheet label={t(open.name)} onClose={close}>
-          <div><h2>{t(open.name)}</h2><p className="muted">{t(open.info)}</p></div>
+          <div><h2>{t(open.name)}</h2><p className="muted">{t(open.help)}</p><p className="small muted">{t(open.info)}</p></div>
           <dl>
             {[0, 1, 2].map((i) => dayIn(open) + i).filter((day) => day <= open.days).map((day) => (
               <div key={day}><dt>{t('Day {n}', { n: day })}</dt><dd>{readingLabel(open, day)}</dd></div>

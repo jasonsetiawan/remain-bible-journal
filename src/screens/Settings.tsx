@@ -96,11 +96,11 @@ export function SettingsScreen({ result }: { result: string }) {
       <Languages />
       <GoogleCard result={result} onExport={() => void doExport()} />
       <section className="card action">
-        <div><h2>{t('Export')}</h2><p className="muted">{t('Save your entries, photos and tracker as one file, then send it to your other device.')}</p></div>
+        <div><h2>{t('Export')}</h2><p className="muted">{t('Want a copy to keep or move? Save your entries, photos and tracker as one file.')}</p></div>
         <button type="button" className="button" onClick={() => void doExport()}><Icon name="up" /> {t('Export journal')}</button>
       </section>
       <section className="card action">
-        <div><h2>{t('Import')}</h2><p className="muted">{t('Open a file from your other device. It adds to this journal and never replaces it.')}</p></div>
+        <div><h2>{t('Import')}</h2><p className="muted">{t('Have a file from another device? Open it here. It adds to this journal and never replaces it.')}</p></div>
         <label className="button quiet">
           <Icon name="down" /> {t('Choose a file')}
           <input type="file" onChange={(e) => {
