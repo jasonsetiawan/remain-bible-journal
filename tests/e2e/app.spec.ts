@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 
 const editor = (page: Page) => page.getByLabel('Entry', { exact: true })
@@ -428,6 +429,14 @@ test('about and privacy: linked from the empty journal and from Settings', async
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320)
     await page.getByRole('link', { name: 'Back to Remain' }).click()
     await expect(page.getByRole('heading', { name: 'Journal', exact: true })).toBeVisible()
+  }
+})
+
+test('shows its version in Settings and on both privacy pages', async ({ page }) => {
+  const { version } = JSON.parse(readFileSync('package.json', 'utf8')) as { version: string }
+  for (const [path, text] of [['/#/sync', 'Version'], ['/about.html', 'Version'], ['/tentang.html', 'Versi']]) {
+    await page.goto(path!)
+    await expect(page.getByText(`${text} ${version}`, { exact: true })).toBeVisible()
   }
 })
 

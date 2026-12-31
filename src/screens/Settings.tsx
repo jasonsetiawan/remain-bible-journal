@@ -115,6 +115,7 @@ export function SettingsScreen({ result }: { result: string }) {
         <p>{t('To match by file, export and import once each way.')}</p>
         <p>{t('Anyone with the file can see your journal and photos.')}</p>
         <AboutLink className="about-link" />
+        <p>{t('Version {version}', { version: import.meta.env.VITE_VERSION as string })}</p>
       </div>
 
       {pending && <ImportCheck {...pending} onImport={() => void doImport()} onClose={() => setPending(undefined)} />}

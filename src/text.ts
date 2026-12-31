@@ -231,6 +231,7 @@ const ID = {
   'Choose a file': 'Pilih file',
   'Last export: {day}': 'Ekspor terakhir: {day}',
   'not yet': 'belum pernah',
+  'Version {version}': 'Versi {version}',
   'To match by file, export and import once each way.': 'Untuk menyamakan lewat file, ekspor dan impor sekali dari tiap perangkat.',
   'Anyone with the file can see your journal and photos.': 'Siapa pun yang punya file itu bisa melihat jurnal dan fotomu.',
   'Exported.': 'Sudah diekspor.',

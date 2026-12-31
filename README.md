@@ -49,6 +49,10 @@ Leave billing off in the key's Google project, so it can't cost anything. To rep
 
 Google's terms for Gemini say 18 or older, not for consumer use, and the paid version for apps offered in the EU, UK or Switzerland. Check them before inviting many people.
 
+## Releases
+
+The version in `package.json` is the one shown in Settings and on the privacy pages. To release: `npm version 1.1.0 --no-git-tag-version`, commit, tag the commit `v1.1.0`, then push both. Cloudflare deploys every push to `main`. The version of the export file (`src/sync.ts`) is separate.
+
 ## Rules worth knowing
 
 - **Languages:** the app is in English and Indonesian, and Background has its own setting. Both stay on the device; until someone chooses, the app follows the device's language. Writing is never translated. The words are in `src/text.ts`, where a missing translation doesn't compile.
