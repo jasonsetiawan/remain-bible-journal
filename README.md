@@ -1,102 +1,101 @@
+<div align="center">
+
+<img src="public/icon.svg" width="88" alt="Remain icon">
+
 # Remain //
 
-A simple Bible journal, with a tracker for the chapters you've read. It's an installable web app (PWA) for Android and PC. Your journal stays on your device. If you sign in with Google, it's also kept in a hidden folder in your own Google Drive, so all your devices match.
+**A quiet journal for your Bible reading.**
 
-## Run it
+Write what you read, follow a plan, and see how far you've come.<br>
+Private by design, and works offline on your phone and computer.
 
-Needs [Node.js](https://nodejs.org) LTS.
+[![Version](https://img.shields.io/badge/version-1.0.0-050505)](CHANGELOG.md)
+[![License: GPL v3](https://img.shields.io/badge/license-GPL%20v3-050505)](LICENSE)
+![Installable web app](https://img.shields.io/badge/PWA-installable-050505)
+![Languages](https://img.shields.io/badge/languages-English%20%7C%20Indonesia-050505)
 
-```
+### [Open Remain](https://remain-journal.pages.dev)
+
+</div>
+
+<br>
+
+<table align="center">
+  <tr>
+    <td align="center"><img src="docs/screenshots/journal.png" width="260" alt="Journal screen with a six day streak, the next reading and recent entries"><br><sub><b>Journal</b></sub></td>
+    <td align="center"><img src="docs/screenshots/entry.png" width="260" alt="Writing an entry about John 15"><br><sub><b>Write</b></sub></td>
+    <td align="center"><img src="docs/screenshots/background.png" width="260" alt="Background on John 15, with short notes on when, who and where"><br><sub><b>Background</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/tracker.png" width="260" alt="Tracker with a reading plan and the share of the Bible read"><br><sub><b>Tracker</b></sub></td>
+    <td align="center"><img src="docs/screenshots/plans.png" width="260" alt="List of five reading plans"><br><sub><b>Reading plans</b></sub></td>
+    <td align="center"><img src="docs/screenshots/indonesian-light.png" width="260" alt="Journal screen in Indonesian and light mode"><br><sub><b>Indonesian, light mode</b></sub></td>
+  </tr>
+</table>
+
+<p align="center"><sub>Screenshots use sample entries and a sample background.</sub></p>
+
+## Features
+
+- **Journal.** Numbered entries with a title, formatting, photos and any number of scriptures. Quiet day? Write a note without one.
+- **Streak and calendar.** See the days you wrote, and open or fill in any of them.
+- **Tracker.** Chapters you write about are ticked for you. Add others by hand and watch your progress through the whole Bible.
+- **Reading plans.** Five plans, from 30 days to a year. Miss a day and the plan waits. Switch plans without losing your place.
+- **Background.** One tap gives short, factual context for a scripture, written by Google's Gemini, with room for two questions of your own.
+- **Search.** Find entries by word, title or scripture, such as `John 15` or `Yohanes 15`.
+- **Sync, if you want it.** Sign in with Google to keep your devices the same, or move your journal by file.
+- **English and Indonesian.** The app and Background each have their own language, with verse numbers for English Bibles and Terjemahan Baru.
+
+Remain doesn't include the Bible text. It's made to sit beside the Bible you already read.
+
+## Install
+
+Open **[remain-journal.pages.dev](https://remain-journal.pages.dev)**, then:
+
+| Device | How |
+|---|---|
+| **Android** (Chrome) | Menu **⋮**, then **Add to Home screen** or **Install app** |
+| **Windows, Mac, Linux** (Chrome or Edge) | The install icon in the address bar |
+
+No account is needed to start writing.
+
+## Privacy
+
+- Your journal is stored **on your device**. There are no ads and no tracking.
+- If you sign in, it's also saved in a hidden folder in **your own Google Drive**. Remain can't see your other files.
+- Remain's server never receives your journal.
+- Background sends Google the scripture's name, your chosen language and any question you ask, **never your entries**. Its answers are written by AI and can be wrong.
+
+Read the full [privacy page](https://remain-journal.pages.dev/about.html).
+
+## Built with
+
+React, TypeScript and Vite, with Dexie for local storage, Tiptap for writing and Zod for checking files. Google sign-in and Background use one small Cloudflare Pages Function. Tested with Vitest and Playwright.
+
+## Development
+
+You need [Node.js](https://nodejs.org) LTS.
+
+```bash
+git clone https://github.com/jasonsetiawan/remain-bible-journal.git
+cd remain-bible-journal
 npm install
 npm run dev
 ```
 
-To open it on a phone on the same Wi-Fi, run `npm run build`, then `npm run phone`, and open the "Network" address it prints. Over Wi-Fi it can't be installed or used offline, because browsers require https for that.
-
-## Test it
-
-```
-npm test            # numbering, passages, tracker, sync and sign-in
-npm run build
-npm run test:e2e    # the built app, in Microsoft Edge
-```
-
-## Google sign-in
-
-The only server code is the helper in `functions/api`, a Cloudflare Pages Function. It keeps people signed in with an encrypted cookie and never sees a journal: the app talks to Google Drive itself.
-
-It needs two settings in the Cloudflare Pages project, under **Settings > Variables and Secrets**, then a new deployment. Never put them in this repository.
-
-| Name | Value |
+| Command | What it does |
 |---|---|
-| `GOOGLE_CLIENT_ID` | From Google Cloud, an OAuth client of type "Web application" |
-| `GOOGLE_CLIENT_SECRET` | The same client's secret, saved as an encrypted secret |
+| `npm run dev` | Starts the app for development |
+| `npm run build` | Checks types and builds to `dist` |
+| `npm test` | Runs the logic tests |
+| `npm run test:e2e` | Tests the built app in Microsoft Edge |
 
-In Google Cloud: turn on the Google Drive API, use the scope `drive.appdata`, add the redirect address `https://remain-journal.pages.dev/api/callback`, and set the app to **External** and **In production**. In "Testing", Google ends every sign-in after 7 days. Changing the secret signs everyone out.
-
-## Background from Gemini
-
-**Background** in an entry asks Gemini about the scripture. The helper asks with one free key, saves the answer, and gives everyone the saved one. Each person can also ask 2 questions about each scripture; those answers stay on their device. Only signed-in people can ask, each for up to 30 new answers a day in all. Until it's set up, the app says Background isn't ready yet.
-
-It needs two more things in the Cloudflare Pages project, then a new deployment:
-
-| Where | Name | Value |
-|---|---|---|
-| **Variables and Secrets** | `GEMINI_API_KEY` | A key from Google AI Studio, saved as an encrypted secret |
-| **Bindings** | `BACKGROUNDS` | A KV namespace, where the answers are kept |
-
-Leave billing off in the key's Google project, so it can't cost anything. To replace one wrong answer, delete its `background:1:…` key (`background:1:id:…` for Indonesian) in the KV namespace. Devices that already opened it keep their copy.
-
-Google's terms for Gemini say 18 or older, not for consumer use, and the paid version for apps offered in the EU, UK or Switzerland. Check them before inviting many people.
-
-## Releases
-
-The version in `package.json` is the one shown in Settings and on the privacy pages. To release: `npm version 1.1.0 --no-git-tag-version`, commit, tag the commit `v1.1.0`, then push both. Cloudflare deploys every push to `main`. The version of the export file (`src/sync.ts`) is separate.
-
-## Rules worth knowing
-
-- **Languages:** the app is in English and Indonesian, and Background has its own setting. Both stay on the device; until someone chooses, the app follows the device's language. Writing is never translated. The words are in `src/text.ts`, where a missing translation doesn't compile.
-- **Verse numbers:** Terjemahan Baru (TB and TB2) numbers 94 chapters differently from the KJV, mostly psalms whose heading counts as verse 1. Verses up to the higher count can be picked, and a chapter is read once as many verses as the lower count are covered.
-- **Syncing:** each device writes only its own `journal-<device>.json` in Drive, reads everyone's, and merges them like an import. Photos are separate files, sent before the entries that show them.
-- **Signing out** removes the journal from that device, but only once every change is in Google or in an exported file.
-- **Numbers** count entries within a calendar year, in the order they were written. They only change if two devices used the same number, or an entry moves to another year.
-- **A note** is an entry without a scripture. It has no number (0 in the data) and doesn't tick chapters or move your place, but its day counts for the streak. Adding a scripture gives it the next number; removing the last one takes the number away.
-- **The streak** counts days in a row with an entry or a note, by the entry's date, so a late entry repairs it. Reading without writing doesn't count.
-- **Writing** is saved as Markdown. Entries without `format: 'md'` are older plain text.
-- **Photos** are shrunk to about 300 KB and kept apart from the text, which refers to them as `![](photo:<id>)`. Ones no entry or draft uses are deleted.
-- **The backup reminder** appears after 10 entries written on a device since its last export. "Later" hides it for a week. It stays away while syncing works.
-- **Search** finds entries containing every word typed (from the start of a word), or that include the scripture typed. It ignores capitals and accents.
-- **The next scripture** is the plan's next reading. Without a plan, it follows the first passage of the entry written last.
-- **Reading plans** (`src/lib/plans.ts`) are premade and followed one at a time. Switching keeps the old plan's place. A day is done once its whole reading has been written about since the plan was chosen, or with "Mark as read", which also ticks its chapters. A missed day waits. Never change the days or books of a plan people follow, since their place is a day number.
-- **The tracker** ticks a chapter once journal entries cover every verse, or when it's ticked by hand.
-- **Import** adds to the journal, and so does syncing. If an entry was edited on both devices, both versions are kept.
-- **Updates** install by themselves when the app is reopened or returned to, but only on the Journal or Tracker screen (`src/update.ts`).
-- **Changing the database:** never edit a released version in `src/db.ts`; add a new one.
-
-## Where things are
-
-| Path | Contents |
-|---|---|
-| `about.html`, `tentang.html` | About and privacy in English and Indonesian, which Google's sign-in setup links to. Keep it true when the use of Google data changes |
-| `src/screens` | Journal, entry, search, pickers, tracker, plans and settings, with sync and backup |
-| `src/text.ts` | The app's words in both languages |
-| `src/lib/language.ts` | The two language settings |
-| `src/db.ts` | Local database, numbering and saving |
-| `src/sync.ts` | Export file and merging |
-| `src/cloud.ts` | Syncing with Google, signing in and out |
-| `src/lib/drive.ts` | Requests to Google Drive and the sign-in helper |
-| `functions/api` | The helper for sign-in and backgrounds, which runs on Cloudflare |
-| `server/background.ts` | What Gemini is asked, the limits and saved answers |
-| `src/background.ts` | Backgrounds and answers on the device |
-| `src/lib/passages.ts` | Passage labels, picking and tracker sums |
-| `src/lib/plans.ts` | The reading plans and each day's reading |
-| `src/lib/richText.ts` | Formatted text to Markdown and back |
-| `src/lib/streak.ts` | Current and longest streak |
-| `src/lib/search.ts` | Finding entries by word or scripture |
-| `src/lib/photos.ts` | Shrinking and saving a photo |
-| `src/lib/backup.ts` | When to show the backup reminder |
-| `src/data/books.ts` | Books, chapters and verse counts |
+**More detail:** [Development](docs/DEVELOPMENT.md) covers the rules and code layout, [Deployment](docs/DEPLOYMENT.md) covers hosting, Google and Gemini, and the [Changelog](CHANGELOG.md) lists each release.
 
 ## License
 
-[MIT](LICENSE). The Inter font it uses has its own license, the SIL Open Font License.
+Copyright (C) 2026 jasonsetiawan
+
+Remain is free software under the [GNU General Public License](LICENSE), version 3 or later. You can use, change and share it. If you share a changed version, you must share its source code under the same license. It comes without any warranty.
+
+The libraries it uses and the Inter font keep their own licenses.
