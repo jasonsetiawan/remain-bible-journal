@@ -7,6 +7,7 @@ import StarterKit from '@tiptap/starter-kit'
 import { useRef, useState } from 'react'
 import { addPhoto } from '../lib/photos'
 import { fromMarkdown, toMarkdown } from '../lib/richText'
+import { t } from '../text'
 import { Icon } from '../ui'
 import { PhotoNode } from './Photo'
 
@@ -22,7 +23,7 @@ const extensions = [
   ListItem.extend({ content: 'paragraph' }),
   PhotoNode,
   Blockquote.extend({ content: 'paragraph+' }),
-  Placeholder.configure({ placeholder: ({ node, editor }) => (node.type.name === 'heading' ? 'Heading' : editor.isEmpty ? "What's on your mind?" : '') }),
+  Placeholder.configure({ placeholder: ({ node, editor }) => (node.type.name === 'heading' ? t('Heading') : editor.isEmpty ? t("What's on your mind?") : '') }),
 ]
 
 /** An entry that ends with a photo opens with an empty line below it to type on. */
@@ -36,7 +37,7 @@ export function Writing({ initial, onChange }: { initial: string; onChange: (mar
   const editor = useEditor({
     extensions,
     content: open(initial),
-    editorProps: { attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Entry' } },
+    editorProps: { attributes: { role: 'textbox', 'aria-multiline': 'true', 'aria-label': t('Entry') } },
     onUpdate: ({ editor }) => onChange(toMarkdown(editor.getJSON())),
   })
   const on = useEditorState({
@@ -70,7 +71,7 @@ export function Writing({ initial, onChange }: { initial: string; onChange: (mar
       }).run()
     } catch (err) {
       const full = /quota/i.test(`${(err as Error).name} ${(err as Error).message}`)
-      setProblem(full ? "There isn't enough space on this device for that photo." : "That photo couldn't be opened. Try a JPEG or PNG.")
+      setProblem(full ? t("There isn't enough space on this device for that photo.") : t("That photo couldn't be opened. Try a JPEG or PNG."))
     } finally {
       setAdding(false)
     }
@@ -78,24 +79,24 @@ export function Writing({ initial, onChange }: { initial: string; onChange: (mar
 
   const run = () => editor.chain().focus()
   const tools = [
-    { label: 'Heading', active: on.heading, face: 'H', use: () => run().toggleHeading({ level: 2 }).run() },
-    { label: 'Bold', active: on.bold, face: 'B', use: () => run().toggleBold().run() },
-    { label: 'Italic', active: on.italic, face: <em>I</em>, use: () => run().toggleItalic().run() },
-    { label: 'List', active: on.list, face: <Icon name="list" />, use: () => run().toggleBulletList().run() },
-    { label: 'Quote', active: on.quote, face: <Icon name="quote" />, use: () => run().toggleBlockquote().run() },
+    { label: t('Heading'), active: on.heading, face: 'H', use: () => run().toggleHeading({ level: 2 }).run() },
+    { label: t('Bold'), active: on.bold, face: 'B', use: () => run().toggleBold().run() },
+    { label: t('Italic'), active: on.italic, face: <em>I</em>, use: () => run().toggleItalic().run() },
+    { label: t('List'), active: on.list, face: <Icon name="list" />, use: () => run().toggleBulletList().run() },
+    { label: t('Quote'), active: on.quote, face: <Icon name="quote" />, use: () => run().toggleBlockquote().run() },
   ]
 
   return (
     <>
       {problem && <p className="alert" role="alert">{problem}</p>}
       <EditorContent editor={editor} className="writing" />
-      <div className="tools" role="toolbar" aria-label="Formatting">
+      <div className="tools" role="toolbar" aria-label={t('Formatting')}>
         {tools.map((t) => (
           // Keeping focus in the text stops the phone keyboard from closing.
           <button key={t.label} type="button" aria-label={t.label} aria-pressed={t.active} onMouseDown={(e) => e.preventDefault()} onClick={t.use}>{t.face}</button>
         ))}
         <i className="divider" />
-        <button type="button" aria-label="Add a photo" disabled={adding} onClick={() => picker.current?.click()}><Icon name="photo" size={22} /></button>
+        <button type="button" aria-label={t('Add a photo')} disabled={adding} onClick={() => picker.current?.click()}><Icon name="photo" size={22} /></button>
       </div>
       <input ref={picker} type="file" accept="image/*" hidden onChange={(e) => {
         const file = e.target.files?.[0]

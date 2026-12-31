@@ -1,10 +1,17 @@
+import { appLang, type Lang } from '../lib/language'
+
 export interface Book {
   id: string
   name: string
   testament: 'OT' | 'NT'
   aliases: string[]
-  /** Verses in each chapter (KJV numbering). Other Bibles can differ slightly. */
+  /** Its name and short name in Indonesian Bibles. */
+  nameId: string
+  aliasId: string
+  /** Verses in each chapter, as numbered in the KJV and most English Bibles. */
   verses: number[]
+  /** The same in Terjemahan Baru (TB and TB2), which often counts a psalm's heading as verse 1. */
+  versesTb: number[]
 }
 
 type Row = [id: string, name: string, aliases: string, verses: string]
@@ -81,15 +88,48 @@ const NT: Row[] = [
   ['REV', 'Revelation', 'rev re revelations', '20,29,22,11,14,17,17,13,21,11,19,17,18,20,8,21,18,24,21,15,27,21'],
 ]
 
-const toBook = (testament: 'OT' | 'NT') => ([id, name, aliases, verses]: Row): Book => ({
+// In the order of the Bible: name, then short name.
+const INDONESIAN = [
+  'Kejadian:kej', 'Keluaran:kel', 'Imamat:im', 'Bilangan:bil', 'Ulangan:ul', 'Yosua:yos',
+  'Hakim-hakim:hak', 'Rut:rut', '1 Samuel:1sam', '2 Samuel:2sam', '1 Raja-raja:1raj', '2 Raja-raja:2raj',
+  '1 Tawarikh:1taw', '2 Tawarikh:2taw', 'Ezra:ezr', 'Nehemia:neh', 'Ester:est', 'Ayub:ayb',
+  'Mazmur:mzm', 'Amsal:ams', 'Pengkhotbah:pkh', 'Kidung Agung:kid', 'Yesaya:yes', 'Yeremia:yer',
+  'Ratapan:rat', 'Yehezkiel:yeh', 'Daniel:dan', 'Hosea:hos', 'Yoel:yl', 'Amos:am',
+  'Obaja:ob', 'Yunus:yun', 'Mikha:mi', 'Nahum:nah', 'Habakuk:hab', 'Zefanya:zef',
+  'Hagai:hag', 'Zakharia:za', 'Maleakhi:mal', 'Matius:mat', 'Markus:mrk', 'Lukas:luk',
+  'Yohanes:yoh', 'Kisah Para Rasul:kis', 'Roma:rm', '1 Korintus:1kor', '2 Korintus:2kor', 'Galatia:gal',
+  'Efesus:ef', 'Filipi:flp', 'Kolose:kol', '1 Tesalonika:1tes', '2 Tesalonika:2tes', '1 Timotius:1tim',
+  '2 Timotius:2tim', 'Titus:tit', 'Filemon:flm', 'Ibrani:ibr', 'Yakobus:yak', '1 Petrus:1ptr',
+  '2 Petrus:2ptr', '1 Yohanes:1yoh', '2 Yohanes:2yoh', '3 Yohanes:3yoh', 'Yudas:yud', 'Wahyu:why',
+].map((s) => s.split(':') as [string, string])
+
+/** The chapters where TB has a different number of verses, as chapter:verses. Three copies of its text agree on every chapter. */
+const TB: Record<string, string> = {
+  EXO: '5:24 6:29', '1SA': '20:43 23:28 24:23', '1KI': '22:54', NEH: '8:19', JOB: '38:38 39:38 40:28 41:25',
+  PSA: '3:9 4:9 5:13 6:11 7:18 8:10 9:21 12:9 18:51 19:15 20:10 21:14 22:32 30:13 31:25 34:23 36:13 38:23 39:14 40:18 41:14 42:12 44:27 45:18 46:12 47:10 48:15 49:21 51:21 52:11 53:7 54:9 55:24 56:14 57:12 58:12 59:18 60:14 61:9 62:13 63:12 64:11 65:14 67:8 68:36 69:37 70:6 75:11 76:13 77:21 80:20 81:17 83:19 84:13 85:14 88:19 89:53 92:16 102:29 108:14 140:14 142:8',
+  ECC: '4:17 5:19', ISA: '8:23 9:20', DAN: '5:30 6:29', HOS: '1:12 2:22 11:11 12:15 13:15 14:10', MIC: '4:14 5:14', HAG: '1:14 2:24',
+  ACT: '19:40', ROM: '7:26', '2CO': '13:13', '3JN': '1:15', REV: '12:18',
+}
+function inTb(id: string, verses: number[]): number[] {
+  const counts = [...verses]
+  for (const [chapter, count] of (TB[id]?.split(' ') ?? []).map((s) => s.split(':').map(Number))) counts[chapter! - 1] = count!
+  return counts
+}
+
+type Named = Omit<Book, 'nameId' | 'aliasId'>
+const toBook = (testament: 'OT' | 'NT') => ([id, name, aliases, verses]: Row): Named => ({
   id,
   name,
   testament,
   aliases: aliases.split(' '),
   verses: verses.split(',').map(Number),
+  versesTb: inTb(id, verses.split(',').map(Number)),
 })
 
 export const BOOKS: Book[] = [...OT.map(toBook('OT')), ...NT.map(toBook('NT'))]
+  .map((book, i) => ({ ...book, nameId: INDONESIAN[i]![0], aliasId: INDONESIAN[i]![1] }))
+
+export const bookName = (book: Book, lang: Lang = appLang()) => (lang === 'id' ? book.nameId : book.name)
 
 const byId = new Map(BOOKS.map((b) => [b.id, b]))
 

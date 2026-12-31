@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { account, markExported } from '../cloud'
 import { cleanPhotos } from '../db'
 import { shortDay, today } from '../lib/dates'
+import { LANGUAGES, appLang, backgroundChoice, setAppLang, setBackgroundLang, type Lang } from '../lib/language'
 import { FileError, applyImport, exportJson, parseFile, previewImport, type FileProblem, type ImportSummary, type JournalData } from '../sync'
+import { t, type Text } from '../text'
 import { Icon, RoundButton, Sheet, leaveTo } from '../ui'
 import { GoogleCard } from './Google'
 
-const PROBLEMS: Record<FileProblem | 'failed', [title: string, text: string]> = {
+const PROBLEMS: Record<FileProblem | 'failed', [title: Text, text: Text]> = {
   'not-journal': ["That file isn't a journal export", 'Nothing was changed. Look for a file that starts with "bible-journal".'],
   newer: ['That file is from a newer version', 'Nothing was changed. Update the app on this device, then try again.'],
   damaged: ['That file is damaged', 'Nothing was changed. Export it again on your other device.'],
@@ -39,7 +41,7 @@ function download(json: string, name: string) {
 }
 
 /** `result` is how signing in with Google ended, when the browser comes back from there. */
-export function SyncScreen({ result }: { result: string }) {
+export function SettingsScreen({ result }: { result: string }) {
   const [message, setMessage] = useState('')
   const [problem, setProblem] = useState<keyof typeof PROBLEMS>()
   const [pending, setPending] = useState<{ name: string; data: JournalData; summary: ImportSummary }>()
@@ -68,7 +70,7 @@ export function SyncScreen({ result }: { result: string }) {
     localStorage.setItem('lastExportAt', String(at))
     localStorage.removeItem('remindAt')
     setLastExport(today())
-    setMessage(shared ? 'Exported.' : `Saved ${name}.json to your downloads. Send it to your other device.`)
+    setMessage(shared ? t('Exported.') : t('Saved {name} to your downloads. Send it to your other device.', { name: `${name}.json` }))
   })
   const choose = (file: File) => run(async () => {
     const data = parseFile(await file.text())
@@ -79,27 +81,28 @@ export function SyncScreen({ result }: { result: string }) {
     await applyImport(pending.data)
     cleanPhotos().catch(() => { /* tried again when the app next opens */ })
     setPending(undefined)
-    setMessage('Import finished. Your journal is up to date.')
+    setMessage(t('Import finished. Your journal is up to date.'))
   })
 
   return (
     <main className="stack wide">
       <header className="row">
-        <RoundButton icon="back" label="Back to Journal" onClick={() => leaveTo('/')} />
-        <h1 className="bar-title">Sync and backup</h1>
+        <RoundButton icon="back" label={t('Back to Journal')} onClick={() => leaveTo('/')} />
+        <h1 className="bar-title">{t('Settings')}</h1>
       </header>
       {message && <p className="notice" role="status">{message}</p>}
-      {problem && <div className="alert" role="alert"><strong>{PROBLEMS[problem][0]}</strong><br />{PROBLEMS[problem][1]}</div>}
+      {problem && <div className="alert" role="alert"><strong>{t(PROBLEMS[problem][0])}</strong><br />{t(PROBLEMS[problem][1])}</div>}
 
+      <Languages />
       <GoogleCard result={result} onExport={() => void doExport()} />
       <section className="card action">
-        <div><h2>Export</h2><p className="muted">Save your entries, photos and tracker as one file, then send it to your other device.</p></div>
-        <button type="button" className="button" onClick={() => void doExport()}><Icon name="up" /> Export journal</button>
+        <div><h2>{t('Export')}</h2><p className="muted">{t('Save your entries, photos and tracker as one file, then send it to your other device.')}</p></div>
+        <button type="button" className="button" onClick={() => void doExport()}><Icon name="up" /> {t('Export journal')}</button>
       </section>
       <section className="card action">
-        <div><h2>Import</h2><p className="muted">Open a file from your other device. It adds to this journal and never replaces it.</p></div>
+        <div><h2>{t('Import')}</h2><p className="muted">{t('Open a file from your other device. It adds to this journal and never replaces it.')}</p></div>
         <label className="button quiet">
-          <Icon name="down" /> Choose a file
+          <Icon name="down" /> {t('Choose a file')}
           <input type="file" onChange={(e) => {
             const file = e.target.files?.[0]
             e.target.value = ''
@@ -108,10 +111,10 @@ export function SyncScreen({ result }: { result: string }) {
         </label>
       </section>
       <div className="notes">
-        <p>Last export: {lastExport ? shortDay(lastExport) : 'not yet'}</p>
-        <p>To match by file, export and import once each way.</p>
-        <p>Anyone with the file can see your journal and photos.</p>
-        <a className="about-link" href="./about.html">About and privacy</a>
+        <p>{t('Last export: {day}', { day: lastExport ? shortDay(lastExport) : t('not yet') })}</p>
+        <p>{t('To match by file, export and import once each way.')}</p>
+        <p>{t('Anyone with the file can see your journal and photos.')}</p>
+        <AboutLink className="about-link" />
       </div>
 
       {pending && <ImportCheck {...pending} onImport={() => void doImport()} onClose={() => setPending(undefined)} />}
@@ -119,30 +122,69 @@ export function SyncScreen({ result }: { result: string }) {
   )
 }
 
+export const AboutLink = ({ className }: { className: string }) =>
+  <a className={className} href={appLang() === 'id' ? './tentang.html' : './about.html'}>{t('About and privacy')}</a>
+
+function Languages() {
+  const [open, setOpen] = useState<'app' | 'background'>()
+  const background = backgroundChoice()
+  const options = (Object.entries(LANGUAGES) as [Lang, string][]).map(([lang, name]) => ({ lang, name }))
+  const list: { lang?: Lang; name: string }[] = open === 'background' ? [{ name: t('Same as app') }, ...options] : options
+  const chosen = open === 'background' ? background : appLang()
+  const title = open === 'background' ? t('Background language') : t('App language')
+  return (
+    <section className="card settings">
+      <button type="button" onClick={() => setOpen('app')}>
+        <strong>{t('App language')}</strong><span className="muted">{LANGUAGES[appLang()]} <Icon name="forward" size={18} /></span>
+      </button>
+      <button type="button" onClick={() => setOpen('background')}>
+        <strong>{t('Background language')}</strong><span className="muted">{background ? LANGUAGES[background] : t('Same as app')} <Icon name="forward" size={18} /></span>
+      </button>
+      {open && (
+        <Sheet label={title} onClose={() => setOpen(undefined)}>
+          <div>
+            <h2>{title}</h2>
+            <p className="muted">{open === 'app' ? t('Your own writing is never translated.') : t("For Gemini's backgrounds and answers.")}</p>
+          </div>
+          <div className="options">
+            {list.map(({ lang, name }) => (
+              <button key={name} type="button" lang={lang} aria-pressed={lang === chosen} onClick={() => {
+                if (open === 'background') setBackgroundLang(lang)
+                else setAppLang(lang!)
+                setOpen(undefined)
+              }}>{name}</button>
+            ))}
+          </div>
+        </Sheet>
+      )}
+    </section>
+  )
+}
+
 function ImportCheck({ name, summary: s, onImport, onClose }: {
   name: string; summary: ImportSummary; onImport: () => void; onClose: () => void
 }) {
   const rows = ([
-    ['New entries', s.added],
-    ['Updated entries', s.updated],
-    ['Deleted entries', s.deleted],
-    ['New photos', s.photos],
-    ['Chapters changed by hand', s.ticks],
+    [t('New entries'), s.added],
+    [t('Updated entries'), s.updated],
+    [t('Deleted entries'), s.deleted],
+    [t('New photos'), s.photos],
+    [t('Chapters changed by hand'), s.ticks],
   ] as const).filter(([, n]) => n > 0)
   const nothing = !rows.length && !s.renumbered.length && !s.bothEdited
 
   return (
-    <Sheet label="Check this import" onClose={onClose}>
+    <Sheet label={t('Check this import')} onClose={onClose}>
       <div>
-        <h2>{nothing ? 'Nothing new in this file' : 'Add this to your journal?'}</h2>
+        <h2>{nothing ? t('Nothing new in this file') : t('Add this to your journal?')}</h2>
         <p className="small muted">{name}</p>
       </div>
       {rows.length > 0 && <dl>{rows.map(([label, n]) => <div key={label}><dt>{label}</dt><dd>{n}</dd></div>)}</dl>}
       <Clashes summary={s} />
-      {nothing ? <button type="button" className="button" onClick={onClose}>Done</button> : (
+      {nothing ? <button type="button" className="button" onClick={onClose}>{t('Done')}</button> : (
         <div className="pair">
-          <button type="button" className="button plain" onClick={onClose}>Cancel</button>
-          <button type="button" className="button" onClick={onImport}>Import</button>
+          <button type="button" className="button plain" onClick={onClose}>{t('Cancel')}</button>
+          <button type="button" className="button" onClick={onImport}>{t('Import')}</button>
         </div>
       )}
     </Sheet>
@@ -157,15 +199,15 @@ export function Clashes({ summary: s }: { summary: ImportSummary }) {
   return (
     <>
       {clashes === 1 && s.renumbered.length === 1 && first && (
-        <div className="tile"><strong>Both devices have a #{first.from}</strong><br />Both entries are kept. The one written later becomes #{first.to}.</div>
+        <div className="tile"><strong>{t('Both devices have a #{n}', { n: first.from })}</strong><br />{t('Both entries are kept. The one written later becomes #{n}.', { n: first.to })}</div>
       )}
       {clashes > 0 && s.renumbered.length > 1 && (
-        <div className="tile"><strong>Both devices used the same numbers</strong><br />All entries are kept. {clashes === 1 ? 'The one' : `The ${clashes}`} written later {clashes === 1 ? 'gets a new number' : 'get new numbers'}.</div>
+        <div className="tile"><strong>{t('Both devices used the same numbers')}</strong><br />{clashes === 1 ? t('All entries are kept. The one written later gets a new number.') : t('All entries are kept. The {n} written later get new numbers.', { n: clashes })}</div>
       )}
       {s.bothEdited > 0 && (
         <div className="tile">
-          <strong>{s.bothEdited === 1 ? '1 entry was' : `${s.bothEdited} entries were`} edited on both devices</strong><br />
-          Both versions are kept. The older one becomes a new entry, and you can delete the one you don't want.
+          <strong>{s.bothEdited === 1 ? t('1 entry was edited on both devices') : t('{n} entries were edited on both devices', { n: s.bothEdited })}</strong><br />
+          {t("Both versions are kept. The older one becomes a new entry, and you can delete the one you don't want.")}
         </div>
       )}
     </>

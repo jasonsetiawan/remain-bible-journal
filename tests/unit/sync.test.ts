@@ -156,6 +156,16 @@ it('sends an edit, and an old file cannot undo it, even with a wrong clock', asy
   expect(await live(phone)).toEqual(['#1 v2'])
 })
 
+it('asks for the newer version when a verse only exists in Terjemahan Baru', async () => {
+  const psalm = (v2: number) => saveEntry({ title: '', date: '2026-01-05', passages: [{ b: 'PSA', c1: 51, c2: 51, v1: 1, v2 }], text: 'x' }, undefined, phone, 'phone')
+  await psalm(19)
+  expect(JSON.parse(await exportJson(phone)).version).toBe(3)
+  await psalm(21)
+  expect(JSON.parse(await exportJson(phone)).version).toBe(5)
+  await send(phone, pc)
+  expect(await live(pc)).toEqual(await live(phone))
+})
+
 it('keeps both versions when an entry was edited on both, the older as a new entry', async () => {
   const id = await write(phone, 'start')
   await write(phone, 'other')
@@ -242,7 +252,7 @@ it('rejects wrong, damaged and newer files', async () => {
   expect(problem(good)).toBe('accepted')
   expect(problem('{oops')).toBe('not-journal')
   expect(problem('null')).toBe('not-journal')
-  expect(problem({ ...good, version: 5 })).toBe('newer')
+  expect(problem({ ...good, version: 6 })).toBe('newer')
   expect(problem({ ...good, version: 1 })).toBe('accepted') // from before formatting
   const { photos: _, ...before } = good
   expect(problem({ ...before, version: 2 })).toBe('accepted') // from before photos

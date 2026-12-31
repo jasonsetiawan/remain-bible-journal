@@ -283,6 +283,16 @@ mark { background: none; color: var(--text); font-weight: 700; }
 
 /* Sync and backup */
 .bar-title { flex: 1; padding-right: 52px; text-align: center; font-size: 18px; line-height: 26px; font-weight: 700; letter-spacing: 0; }
+/* Language settings */
+.settings { padding: 8px 20px; border-radius: 28px; }
+.settings > button { width: 100%; min-height: 53px; display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; }
+.settings > button + button { border-top: 1px solid var(--outline); }
+.settings strong { font-weight: 600; }
+.settings span { display: flex; align-items: center; gap: 6px; text-align: right; }
+.options { display: flex; flex-direction: column; gap: 8px; }
+.options button { min-height: 56px; padding: 0 18px; border-radius: 24px; background: var(--tile); font-weight: 600; text-align: left; }
+.options [aria-pressed='true'] { background: var(--button); color: var(--on-button); }
+
 .action { padding: 20px; border-radius: 28px; display: flex; flex-direction: column; gap: 16px; }
 .action > .button { flex: 0 0 auto; }
 .notice, .alert { padding: 16px 20px; border-radius: 24px; }

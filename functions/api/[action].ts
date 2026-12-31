@@ -146,9 +146,10 @@ async function token(request: Request, id: string, secret: string): Promise<Resp
 async function askAbout(request: Request, env: Env, secret: string, own: boolean): Promise<Response> {
   const session = await unseal<Session>(request, SESSION, secret)
   if (!session) return reply(401, { error: 'signed-out' })
-  const body = await request.json().catch(() => undefined) as { question?: unknown } | null | undefined
+  const body = await request.json().catch(() => undefined) as { question?: unknown; lang?: unknown } | null | undefined
   const passage = readPassage(body)
   if (!passage) return reply(400, { error: 'wrong-passage' })
+  const lang = body?.lang === 'id' ? 'id' : 'en'
   const asked = typeof body?.question === 'string' ? body.question.trim() : ''
   if (own && (!asked || asked.length > 200)) return reply(400, { error: 'wrong-question' })
   if (!env.GEMINI_API_KEY || !env.BACKGROUNDS) return reply(503, { error: 'not-set-up' })
@@ -158,8 +159,8 @@ async function askAbout(request: Request, env: Env, secret: string, own: boolean
   const { GEMINI_API_KEY: key, BACKGROUNDS: store } = env
   const { b, c1, c2, v1, v2 } = passage
   const result = await (own
-    ? question(passage, asked, person, await scramble(JSON.stringify([session.id, b, c1, c2, v1, v2])), key, store)
-    : background(passage, person, key, store)).catch(() => ({ error: 'failed' as const }))
+    ? question(passage, lang, asked, person, await scramble(JSON.stringify([session.id, b, c1, c2, v1, v2])), key, store)
+    : background(passage, lang, person, key, store)).catch(() => ({ error: 'failed' as const }))
   return reply(!('error' in result) ? 200 : result.error === 'failed' ? 502 : 429, result)
 }
 

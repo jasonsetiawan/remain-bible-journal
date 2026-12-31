@@ -373,7 +373,7 @@ test('exports on one device and imports on another, fixing a shared number', asy
   await write(phone, 'Written first')
   await write(pc, 'Written second')
 
-  await phone.getByRole('button', { name: 'Sync and backup' }).click()
+  await phone.getByRole('button', { name: 'Settings' }).click()
   await expect(phone.getByText('Last export: not yet')).toBeVisible()
   const download = phone.waitForEvent('download')
   await button(phone, 'Export journal').click()
@@ -419,7 +419,7 @@ test('fits a 320px split-screen window', async ({ page }) => {
   expect(await page.locator('.calendar').evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0)
 })
 
-test('about and privacy: linked from the empty journal and from Sync and backup', async ({ page }) => {
+test('about and privacy: linked from the empty journal and from Settings', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 })
   for (const from of ['/', '/#/sync']) {
     await page.goto(from)

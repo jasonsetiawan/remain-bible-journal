@@ -45,12 +45,14 @@ It needs two more things in the Cloudflare Pages project, then a new deployment:
 | **Variables and Secrets** | `GEMINI_API_KEY` | A key from Google AI Studio, saved as an encrypted secret |
 | **Bindings** | `BACKGROUNDS` | A KV namespace, where the answers are kept |
 
-Leave billing off in the key's Google project, so it can't cost anything. To replace one wrong answer, delete its `background:1:…` key in the KV namespace. Devices that already opened it keep their copy.
+Leave billing off in the key's Google project, so it can't cost anything. To replace one wrong answer, delete its `background:1:…` key (`background:1:id:…` for Indonesian) in the KV namespace. Devices that already opened it keep their copy.
 
 Google's terms for Gemini say 18 or older, not for consumer use, and the paid version for apps offered in the EU, UK or Switzerland. Check them before inviting many people.
 
 ## Rules worth knowing
 
+- **Languages:** the app is in English and Indonesian, and Background has its own setting. Both stay on the device; until someone chooses, the app follows the device's language. Writing is never translated. The words are in `src/text.ts`, where a missing translation doesn't compile.
+- **Verse numbers:** Terjemahan Baru (TB and TB2) numbers 94 chapters differently from the KJV, mostly psalms whose heading counts as verse 1. Verses up to the higher count can be picked, and a chapter is read once as many verses as the lower count are covered.
 - **Syncing:** each device writes only its own `journal-<device>.json` in Drive, reads everyone's, and merges them like an import. Photos are separate files, sent before the entries that show them.
 - **Signing out** removes the journal from that device, but only once every change is in Google or in an exported file.
 - **Numbers** count entries within a calendar year, in the order they were written. They only change if two devices used the same number, or an entry moves to another year.
@@ -70,8 +72,10 @@ Google's terms for Gemini say 18 or older, not for consumer use, and the paid ve
 
 | Path | Contents |
 |---|---|
-| `about.html` | About and privacy, which Google's sign-in setup links to. Keep it true when the use of Google data changes |
-| `src/screens` | Journal, entry, search, pickers, tracker, sync and backup |
+| `about.html`, `tentang.html` | About and privacy in English and Indonesian, which Google's sign-in setup links to. Keep it true when the use of Google data changes |
+| `src/screens` | Journal, entry, search, pickers, tracker and settings, with sync and backup |
+| `src/text.ts` | The app's words in both languages |
+| `src/lib/language.ts` | The two language settings |
 | `src/db.ts` | Local database, numbering and saving |
 | `src/sync.ts` | Export file and merging |
 | `src/cloud.ts` | Syncing with Google, signing in and out |

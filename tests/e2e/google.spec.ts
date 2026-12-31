@@ -39,7 +39,7 @@ async function write(page: Page, text: string) {
   await expect(page.getByRole('heading', { name: 'Journal', exact: true })).toBeVisible()
 }
 const synced = (page: Page) => expect(page.getByRole('heading', { name: 'Synced just now' })).toBeVisible({ timeout: 6_000 })
-const openSync = (page: Page) => button(page, 'Sync and backup').click()
+const openSync = (page: Page) => button(page, 'Settings').click()
 
 test('sign in, sync a second device both ways, and sign out', async ({ browser }) => {
   test.setTimeout(40_000)

@@ -46,7 +46,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
 it('asks Gemini once, sends only the scripture, and shares the saved answer', async () => {
   const first = await send('background', { ...JOHN, text: 'my private writing' })
   expect(await first.json()).toEqual({ parts: ['w', 'a', 'l', 'b', 'd'] })
-  expect(HEADINGS).toHaveLength(5)
+  expect(Object.values(HEADINGS).map((h) => h.length)).toEqual([5, 5])
   expect(asked[0]).toMatchObject({ url: 'https://generativelanguage.googleapis.com/v1beta/interactions', headers: { 'x-goog-api-key': 'the-key' }, body: { store: false, input: 'Give the background of John 15.' } })
   expect(JSON.stringify(asked)).not.toMatch(/private|sam/)
   expect((await send('background', JOHN)).status).toBe(200)
@@ -54,6 +54,24 @@ it('asks Gemini once, sends only the scripture, and shares the saved answer', as
   await send('background', { b: 'PSA', c1: 80, c2: 80, v1: 8, v2: 19 })
   expect(asked[1]!.body.input).toBe('Give the background of Psalm 80:8\u201319.')
   expect(JSON.stringify([...kept])).not.toMatch(/sam/)
+})
+
+it('answers in Indonesian when asked to, saved apart from English', async () => {
+  await send('background', JOHN)
+  await send('background', { ...JOHN, lang: 'id' })
+  await send('background', { ...JOHN, lang: 'id' })
+  expect(asked).toHaveLength(2)
+  expect(asked[0]!.body.system_instruction).toContain('simple English')
+  expect(asked[1]!.body.system_instruction).toContain('Bahasa Indonesia')
+  expect(asked[1]!.body.input).toBe('Give the background of John 15.')
+  expect([...kept.keys()].filter((k) => k.startsWith('background:'))).toEqual(['background:1:JHN.15-15', 'background:1:id:JHN.15-15'])
+  // Psalm 51 counts its heading as verses in Terjemahan Baru.
+  const psalm = (v1: number, v2: number, lang?: string) => send('background', { b: 'PSA', c1: 51, c2: 51, v1, v2, lang })
+  await psalm(3, 4, 'id')
+  await psalm(3, 4)
+  await psalm(20, 21)
+  const tb = ' (verse numbers of the Indonesian Terjemahan Baru, where this chapter has 21 verses).'
+  expect(asked.slice(2).map((a) => a.body.input)).toEqual([`Give the background of Psalm 51:3–4${tb}`, 'Give the background of Psalm 51:3–4.', `Give the background of Psalm 51:20–21${tb}`])
 })
 
 it('refuses strangers, other websites and anything that is not a scripture', async () => {

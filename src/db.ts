@@ -1,5 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie'
 import { nextChapter, type Passage } from './lib/passages'
+import { t } from './text'
 import { photoIds, plainToMarkdown } from './lib/richText'
 
 export interface Entry {
@@ -57,9 +58,11 @@ export interface Cloud {
 
 /** What Gemini wrote about a scripture, kept so it opens offline. */
 export interface SavedBackground {
-  /** "John 15" */
+  /** Its English name whatever the language, such as "John 15". */
   id: string
+  /** In English. Empty when it was only opened in Indonesian. */
   parts: string[]
+  partsId?: string[]
   /** This person's own questions, asked on this device. */
   asked?: { question: string; answer: string }[]
   /** How many questions they have left. Missing until the first one. */
@@ -105,7 +108,7 @@ export const yearOf = (day: string) => day.slice(0, 4)
 export const isNote = (e: Pick<Entry, 'passages'>) => e.passages.length === 0
 
 /** "#12 Letting go", or a note's own title. */
-export const headOf = (e: Entry) => (isNote(e) ? e.title || 'Note' : `#${e.n}${e.title && ` ${e.title}`}`)
+export const headOf = (e: Entry) => (isNote(e) ? e.title || t('Note') : `#${e.n}${e.title && ` ${e.title}`}`)
 
 /** By day, then by when they were written. */
 export const newestFirst = (entries: Entry[]) =>

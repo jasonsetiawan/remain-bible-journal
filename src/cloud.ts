@@ -165,7 +165,7 @@ export const leave = (on = db) => alone(() =>
     return true
   }))
 
-const KEEP = ['deviceId']
+const KEEP = ['deviceId', 'lang', 'backgroundLang']
 export async function signOut(): Promise<boolean> {
   if (!(await leave())) return false
   // Unsaved drafts, the last search and reminders belong to the person signing out.

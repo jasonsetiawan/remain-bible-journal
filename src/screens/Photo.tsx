@@ -1,6 +1,7 @@
 import { Node, NodeViewWrapper, ReactNodeViewRenderer, mergeAttributes, type NodeViewProps } from '@tiptap/react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
+import { t } from '../text'
 import { Icon, RoundButton } from '../ui'
 
 function PhotoView({ node, deleteNode }: NodeViewProps) {
@@ -8,10 +9,10 @@ function PhotoView({ node, deleteNode }: NodeViewProps) {
   const photo = useLiveQuery(() => db.photos.get(node.attrs.id as string), [node.attrs.id], null)
   return (
     <NodeViewWrapper className="photo" contentEditable={false}>
-      {photo ? <img src={photo.data} alt="Your photo" draggable={false} /> : (
-        <div className="photo-missing">{photo === undefined && <><Icon name="photo" size={36} /><span className="small">This photo isn't on this device</span></>}</div>
+      {photo ? <img src={photo.data} alt={t('Your photo')} draggable={false} /> : (
+        <div className="photo-missing">{photo === undefined && <><Icon name="photo" size={36} /><span className="small">{t("This photo isn't on this device")}</span></>}</div>
       )}
-      <RoundButton icon="close" label="Remove photo" onMouseDown={(e) => e.preventDefault()} onClick={deleteNode} />
+      <RoundButton icon="close" label={t('Remove photo')} onMouseDown={(e) => e.preventDefault()} onClick={deleteNode} />
     </NodeViewWrapper>
   )
 }

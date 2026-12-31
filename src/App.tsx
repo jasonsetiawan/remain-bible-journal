@@ -2,11 +2,13 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useReducer, useSyncExternalStore } from 'react'
 import { startSyncing } from './cloud'
 import { cleanPhotos, db } from './db'
+import { appLang, watchLang } from './lib/language'
 import { EntryScreen } from './screens/Entry'
 import { JournalScreen } from './screens/Journal'
 import { SearchScreen } from './screens/Search'
-import { SyncScreen } from './screens/Sync'
+import { SettingsScreen } from './screens/Settings'
 import { TrackerScreen } from './screens/Tracker'
+import { t } from './text'
 import { Icon, go } from './ui'
 
 const subscribe = (cb: () => void) => {
@@ -15,6 +17,7 @@ const subscribe = (cb: () => void) => {
 }
 
 export function App() {
+  useSyncExternalStore(watchLang, appLang) // draws everything again in the new language
   const path = useSyncExternalStore(subscribe, () => location.hash.replace(/^#/, ''))
   const [, screen = '', arg = '', extra] = path.split('/')
   const entries = useLiveQuery(() => db.entries.filter((e) => !e.deletedAt).toArray(), [])
@@ -40,18 +43,18 @@ export function App() {
       day={extra} back={extra === 'search' ? '/search' : '/'} />
   }
   if (screen === 'search') return <SearchScreen entries={entries} />
-  if (screen === 'sync') return <SyncScreen result={arg} />
+  if (screen === 'sync') return <SettingsScreen result={arg} />
 
   const tracker = screen === 'tracker'
   return (
     <>
       {tracker ? <TrackerScreen entries={entries} ticks={ticks} /> : <JournalScreen entries={entries} />}
       <div className="bottom">
-        <nav aria-label="Main">
-          <a href="#/" aria-label="Journal" aria-current={tracker ? undefined : 'page'}><Icon name="journal" size={22} />{!tracker && 'Journal'}</a>
-          <a href="#/tracker" aria-label="Tracker" aria-current={tracker ? 'page' : undefined}><Icon name="tracker" size={22} />{tracker && 'Tracker'}</a>
+        <nav aria-label={t('Main')}>
+          <a href="#/" aria-label={t('Journal')} aria-current={tracker ? undefined : 'page'}><Icon name="journal" size={22} />{!tracker && t('Journal')}</a>
+          <a href="#/tracker" aria-label={t('Tracker')} aria-current={tracker ? 'page' : undefined}><Icon name="tracker" size={22} />{tracker && t('Tracker')}</a>
         </nav>
-        <button type="button" className="add" aria-label="New entry" onClick={() => go('/entry/new')}><Icon name="plus" size={30} /></button>
+        <button type="button" className="add" aria-label={t('New entry')} onClick={() => go('/entry/new')}><Icon name="plus" size={30} /></button>
       </div>
     </>
   )

@@ -4,6 +4,7 @@ import { cleanPhotos, deleteEntry, isNote, markdownOf, nextNumber, saveEntry, su
 import { shortDay, today } from '../lib/dates'
 import { isValidPassage, passageLabel } from '../lib/passages'
 import { photoIds, plainText, plainToMarkdown } from '../lib/richText'
+import { t } from '../text'
 import { Icon, RoundButton, Sheet, leaveTo } from '../ui'
 import { BackgroundSheet } from './Background'
 import { DatePicker, PassagePicker } from './Pickers'
@@ -48,8 +49,8 @@ export function EntryScreen({ id, entries, day, back }: { id?: string; entries: 
   if (id && !entry) {
     return (
       <main className="stack">
-        <p>This entry no longer exists.</p>
-        <button type="button" className="button" onClick={() => leaveTo('/')}>Back to Journal</button>
+        <p>{t('This entry no longer exists.')}</p>
+        <button type="button" className="button" onClick={() => leaveTo('/')}>{t('Back to Journal')}</button>
       </main>
     )
   }
@@ -83,7 +84,7 @@ export function EntryScreen({ id, entries, day, back }: { id?: string; entries: 
       await task()
       finish()
     } catch {
-      setError('This could not be saved. Your writing is still here, so try again.')
+      setError(t('This could not be saved. Your writing is still here, so try again.'))
       setOpen(undefined)
       setBusy(false)
     }
@@ -96,41 +97,41 @@ export function EntryScreen({ id, entries, day, back }: { id?: string; entries: 
   return (
     <main className="editor">
       <header className="row">
-        <RoundButton icon="close" label="Close" onClick={() => (dirty ? setOpen({ kind: 'discard' }) : finish())} />
+        <RoundButton icon="close" label={t('Close')} onClick={() => (dirty ? setOpen({ kind: 'discard' }) : finish())} />
         <div className="row">
-          {entry && <RoundButton icon="trash" label="Delete entry" onClick={() => setOpen({ kind: 'delete' })} />}
+          {entry && <RoundButton icon="trash" label={t('Delete entry')} onClick={() => setOpen({ kind: 'delete' })} />}
           <button type="button" className="save" disabled={busy || blank}
             onClick={() => {
               // Browsers are more willing to protect the journal's storage once the app is in use.
               void navigator.storage?.persist?.()
               void run(() => saveEntry(draft, id, undefined, undefined, base))
-            }}>Save</button>
+            }}>{t('Save')}</button>
         </div>
       </header>
 
       <div className="title">
-        <h1>{note ? 'Note:' : `#${n}`}</h1>
-        <input aria-label="Title" placeholder="Add a title" maxLength={60} autoComplete="off" value={draft.title}
+        <h1>{note ? t('Note:') : `#${n}`}</h1>
+        <input aria-label={t('Title')} placeholder={t('Add a title')} maxLength={60} autoComplete="off" value={draft.title}
           onChange={(e) => change({ title: e.target.value })} />
       </div>
 
       <div className="chips">
         <button type="button" className="chip" onClick={() => setOpen({ kind: 'date' })}>
-          <Icon name="calendar" /> {draft.date === today() ? `Today, ${shortDay(draft.date).split(', ')[1]}` : shortDay(draft.date)}
+          <Icon name="calendar" /> {draft.date === today() ? t('Today, {day}', { day: shortDay(draft.date).split(', ')[1]! }) : shortDay(draft.date)}
         </button>
         {draft.passages.map((p, index) => (
           <span key={index} className="chip removable">
             <button type="button" onClick={() => setOpen({ kind: 'passage', index })}><Icon name="book" /> {passageLabel(p)}</button>
-            <button type="button" aria-label={`Remove ${passageLabel(p)}`} onClick={() => remove(index)}><Icon name="close" size={16} /></button>
+            <button type="button" aria-label={t('Remove {name}', { name: passageLabel(p) })} onClick={() => remove(index)}><Icon name="close" size={16} /></button>
           </span>
         ))}
         {note ? (
-          <button type="button" className="chip outlined" onClick={() => setOpen({ kind: 'passage', index: 0 })}><Icon name="book" /> Add scripture</button>
+          <button type="button" className="chip outlined" onClick={() => setOpen({ kind: 'passage', index: 0 })}><Icon name="book" /> {t('Add scripture')}</button>
         ) : (
           <>
-            <button type="button" className="chip icon-only" aria-label="Add another passage"
+            <button type="button" className="chip icon-only" aria-label={t('Add another passage')}
               onClick={() => setOpen({ kind: 'passage', index: draft.passages.length })}><Icon name="plus" /></button>
-            <button type="button" className="chip outlined" onClick={() => setOpen({ kind: 'background' })}><Icon name="info" /> Background</button>
+            <button type="button" className="chip outlined" onClick={() => setOpen({ kind: 'background' })}><Icon name="info" /> {t('Background')}</button>
           </>
         )}
       </div>
@@ -154,21 +155,21 @@ export function EntryScreen({ id, entries, day, back }: { id?: string; entries: 
       )}
       {open?.kind === 'background' && <BackgroundSheet passages={draft.passages} email={account?.email} onClose={close} />}
       {open?.kind === 'discard' && (
-        <Sheet label="Discard changes" onClose={close}>
-          <h2>{id ? 'Discard your changes?' : 'Discard this entry?'}</h2>
+        <Sheet label={t('Discard changes')} onClose={close}>
+          <h2>{id ? t('Discard your changes?') : t('Discard this entry?')}</h2>
           <div className="pair">
-            <button type="button" className="button plain" onClick={finish}>Discard</button>
-            <button type="button" className="button" onClick={close}>Keep writing</button>
+            <button type="button" className="button plain" onClick={finish}>{t('Discard')}</button>
+            <button type="button" className="button" onClick={close}>{t('Keep writing')}</button>
           </div>
         </Sheet>
       )}
       {open?.kind === 'delete' && (
-        <Sheet label="Delete entry" onClose={close}>
-          <h2>Delete {entry!.n ? `#${entry!.n}` : 'this note'}?</h2>
-          <p className="muted">This can't be undone. {entry!.n > 0 && 'Other entries keep their numbers. '}It's also deleted on your other {account ? 'devices when they sync' : 'device after the next import'}.</p>
+        <Sheet label={t('Delete entry')} onClose={close}>
+          <h2>{entry!.n ? t('Delete #{n}?', { n: entry!.n }) : t('Delete this note?')}</h2>
+          <p className="muted">{t("This can't be undone.")} {entry!.n > 0 && `${t('Other entries keep their numbers.')} `}{account ? t("It's also deleted on your other devices when they sync.") : t("It's also deleted on your other device after the next import.")}</p>
           <div className="pair">
-            <button type="button" className="button plain" disabled={busy} onClick={() => void run(() => deleteEntry(id!))}>Delete</button>
-            <button type="button" className="button" onClick={close}>Keep it</button>
+            <button type="button" className="button plain" disabled={busy} onClick={() => void run(() => deleteEntry(id!))}>{t('Delete')}</button>
+            <button type="button" className="button" onClick={close}>{t('Keep it')}</button>
           </div>
         </Sheet>
       )}

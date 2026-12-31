@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { db, isNote, joinEdits, nextNumber, secondVersion, yearOf, type Entry, type JournalDB, type Photo, type Tick } from './db'
-import { isValidPassage } from './lib/passages'
+import { isValidPassage, onlyInTb } from './lib/passages'
 import { photoIds } from './lib/richText'
 
 interface Records {
@@ -161,8 +161,8 @@ export function combine(journals: JournalData[]): JournalData & { summary: Impor
 // ---- The file ----
 
 const FORMAT = 'bible-journal'
-// 2 added formatted text, 3 photos and 4 notes, which have number 0. Older files still open.
-const VERSION = 4
+// 2 added formatted text, 3 photos, 4 notes, which have number 0, and 5 verses only Terjemahan Baru has. Older files still open.
+const VERSION = 5
 
 const passage = z.object({
   b: z.string(),
@@ -178,7 +178,7 @@ const photoSchema = z.object({ id: z.string().regex(/^[0-9a-f]{32}$/), data: pic
 
 const fileSchema = z.object({
   format: z.literal(FORMAT),
-  version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(VERSION)]),
+  version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(VERSION)]),
   exportedAt: z.string(),
   entries: z.array(z.object({
     id: z.string().min(1),
@@ -226,8 +226,8 @@ export async function exportJson(on = db): Promise<string> {
 }
 
 export const journalJson = (entries: Entry[], ticks: Tick[], photos: JournalData['photos'] = []) =>
-  // Without notes, a device that hasn't updated yet can still read it.
-  JSON.stringify(fileSchema.parse({ format: FORMAT, version: entries.some((e) => !e.n) ? VERSION : 3, exportedAt: new Date().toISOString(), entries, ticks, photos }))
+  // The lowest version that fits, so a device that hasn't updated yet can still read it.
+  JSON.stringify(fileSchema.parse({ format: FORMAT, version: entries.some((e) => e.passages.some(onlyInTb)) ? VERSION : entries.some((e) => !e.n) ? 4 : 3, exportedAt: new Date().toISOString(), entries, ticks, photos }))
 
 /** One photo as kept in Google Drive. Undefined if it can't be used. */
 export function parsePhoto(text = ''): JournalData['photos'][number] | undefined {

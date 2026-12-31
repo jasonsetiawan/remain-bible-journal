@@ -1,5 +1,6 @@
-import { expect, it } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import type { Entry } from '../../src/db'
+import { setAppLang } from '../../src/lib/language'
 import { passageLabel, type Passage } from '../../src/lib/passages'
 import { booksWritten, prepare, search } from '../../src/lib/search'
 
@@ -17,6 +18,7 @@ const entries = [
   entry(6, 'Walk in light.', [ch('1JN', 1)]),
   entry(7, 'On the mountain.\n\n![](photo:' + 'a'.repeat(32) + ')', [ch('MAT', 5)]),
 ]
+afterEach(() => setAppLang('en'))
 const all = prepare(entries)
 const find = (q: string) => search(all, q).map((r) => r.entry.n)
 
@@ -48,8 +50,24 @@ it('finds scripture by book, chapter, verse and short name', () => {
   expect(find('John 99')).toEqual([])
 })
 
-it('finds an entry by the scripture label shown on it', () => {
-  for (const e of entries) for (const p of e.passages) expect(find(passageLabel(p)), passageLabel(p)).toContain(e.n)
+it.each(['en', 'id'] as const)('finds an entry by the scripture label shown on it (%s)', (lang) => {
+  setAppLang(lang)
+  for (const e of entries) for (const p of e.passages) for (const label of [passageLabel(p, 'en'), passageLabel(p, 'id')]) expect(find(label), label).toContain(e.n)
+})
+
+it('finds scripture by its Indonesian name, without mixing up English words', () => {
+  const more = prepare([...entries, entry(8, 'Holy.', [ch('ISA', 6)]), entry(9, 'Yes, Lord.', [ch('1KI', 3)])])
+  const findIn = (q: string) => search(more, q).map((r) => r.entry.n)
+  expect(findIn('yes')).toEqual([9])
+  expect(findIn('yes 6')).toEqual([8])
+  expect(findIn('Yohanes 15:5')).toEqual([3, 2])
+  expect(findIn('1 Raja-raja 3')).toEqual([9])
+  setAppLang('id')
+  expect(findIn('yesaya')).toEqual([8])
+  expect(findIn('raja')).toEqual([9])
+  expect(findIn('yoh')).toEqual([3, 2, 1])
+  expect(findIn('John')).toEqual([3, 2, 1])
+  expect(booksWritten(entries)[0]!.name).toBe('Yohanes')
 })
 
 it('copes with any typing', () => {

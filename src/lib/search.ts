@@ -1,6 +1,7 @@
-import { BOOKS, getBook } from '../data/books'
+import { BOOKS, bookName, getBook, type Book } from '../data/books'
 import { markdownOf, newestFirst, type Entry } from '../db'
-import type { Passage } from './passages'
+import { appLang, type Lang } from './language'
+import { verseCount, type Passage } from './passages'
 import { plainText } from './richText'
 
 export interface Part {
@@ -32,21 +33,27 @@ interface Wanted {
 
 function findBooks(name: string, hasChapter: boolean): string[] {
   if (name.length < (hasChapter ? 2 : 3)) return []
-  const key = (s: string) => s.toLowerCase().replace(/ /g, '')
-  const exact = BOOKS.filter((b) => key(b.name) === name || b.aliases.includes(name))
+  const mine = appLang()
+  const key = (b: Book, lang: Lang) => bookName(b, lang).toLowerCase().replace(/[ -]/g, '')
+  const langs: Lang[] = [mine, mine === 'id' ? 'en' : 'id']
+  // Names work in both languages. Indonesian short names such as "yes" (Isaiah) are also English words, so there they need a chapter.
+  const exact = BOOKS.filter((b) => langs.some((l) => key(b, l) === name) || b.aliases.includes(name) || ((hasChapter || mine === 'id') && b.aliasId === name))
   if (hasChapter && exact.length) return exact.map((b) => b.id)
-  let found = BOOKS.filter((b) => exact.includes(b) || key(b.name).startsWith(name))
+  for (const lang of hasChapter ? langs : [mine]) {
+    const found = BOOKS.filter((b) => exact.includes(b) || key(b, lang).startsWith(name))
+    if (found.length) return found.map((b) => b.id)
+  }
+  if (exact.length || name.length <= 3) return exact.map((b) => b.id)
   // "corinthians" means both letters, but "john" doesn't mean 1 John.
-  if (!found.length && name.length > 3) found = BOOKS.filter((b) => /^\d/.test(b.name) && key(b.name).slice(1).startsWith(name))
-  return found.map((b) => b.id)
+  return BOOKS.filter((b) => /^\d/.test(b.name) && langs.some((l) => key(b, l).slice(1).startsWith(name))).map((b) => b.id)
 }
 
 /** Reads "John", "jn 15", "John 14-15", "John 15:5" or "John 15:1-17". Expects folded text. */
 function readScripture(query: string): Wanted | undefined {
-  const m = /^((?:[123] ?)?[a-z][a-z ]*?)(?: ?(\d+)(?::(\d+))?(?: ?[-\u2013] ?(\d+))?)?$/.exec(query)
+  const m = /^((?:[123] ?)?[a-z][a-z -]*?)(?: ?(\d+)(?::(\d+))?(?: ?[-\u2013] ?(\d+))?)?$/.exec(query)
   if (!m) return undefined
   const [c, v, end] = [m[2], m[3], m[4]].map((n) => (n ? Number(n) : undefined))
-  const books = findBooks(m[1]!.replace(/ /g, ''), c !== undefined)
+  const books = findBooks(m[1]!.replace(/[ -]/g, ''), c !== undefined)
   if (!books.length) return undefined
   if (c === undefined) return { books }
   if (v !== undefined) return { books, c1: c, c2: c, v1: v, v2: end ?? v }
@@ -61,7 +68,7 @@ function covers(p: Passage, want: Wanted): boolean {
   if (p.c2 < want.c1 || p.c1 > want.c2) return false
   if (want.v1 === undefined || want.v2 === undefined) return true
   // A whole chapter includes its verses, but not ones the chapter doesn't have.
-  return (p.v1 ?? 1) <= want.v2 && (p.v2 ?? getBook(p.b)!.verses[want.c1 - 1] ?? 0) >= want.v1
+  return (p.v1 ?? 1) <= want.v2 && (p.v2 ?? verseCount(getBook(p.b)!, want.c1)) >= want.v1
 }
 
 // ---- Words ----
@@ -111,7 +118,7 @@ export function search(all: Searchable, query: string): Result[] {
 
 /** The books written about, most entries first. */
 export function booksWritten(entries: Entry[]): { id: string; name: string; count: number }[] {
-  return BOOKS.map(({ id, name }) => ({ id, name, count: entries.filter((e) => e.passages.some((p) => p.b === id)).length }))
+  return BOOKS.map((b) => ({ id: b.id, name: bookName(b), count: entries.filter((e) => e.passages.some((p) => p.b === b.id)).length }))
     .filter((b) => b.count)
     .sort((a, b) => b.count - a.count)
 }

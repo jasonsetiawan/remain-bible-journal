@@ -1,6 +1,7 @@
 import { newestFirst, type Entry } from '../db'
-import { WEEK, addDays, splitDay, today } from '../lib/dates'
+import { addDays, splitDay, today, week } from '../lib/dates'
 import { currentStreak, longestStreak } from '../lib/streak'
+import { t } from '../text'
 import { Icon, Sheet, go } from '../ui'
 import { Month } from './Pickers'
 
@@ -12,13 +13,13 @@ export function StreakCard({ entries, onOpen }: { entries: Entry[]; onOpen: () =
   const streak = currentStreak(written, now)
   const { year, month, date } = splitDay(now)
   const monday = addDays(now, -((new Date(year, month, date).getDay() + 6) % 7))
-  const note = written.has(now) ? 'You wrote today' : streak ? `Write today to make it ${streak + 1}` : 'Write today to start again'
+  const note = written.has(now) ? t('You wrote today') : streak ? t('Write today to make it {n}', { n: streak + 1 }) : t('Write today to start again')
 
   return (
-    <button type="button" className="streak" aria-label={`${streak} day streak. Open calendar`} onClick={onOpen}>
-      <span className="streak-top"><b>{streak}</b><span><strong>day streak</strong><span className="small">{note}</span></span></span>
+    <button type="button" className="streak" aria-label={t('{n} day streak. Open calendar', { n: streak })} onClick={onOpen}>
+      <span className="streak-top"><b>{streak}</b><span><strong>{t('day streak')}</strong><span className="small">{note}</span></span></span>
       <span className="week">
-        {WEEK.map((name, i) => {
+        {week().map((name, i) => {
           const day = addDays(monday, i)
           const wrote = written.has(day)
           return <span key={name}>{name}<i className={`${wrote ? 'wrote' : ''} ${day === now ? 'now' : ''}`}>{wrote && <Icon name="check" size={16} />}</i></span>
@@ -34,24 +35,24 @@ export function StreakCalendar({ entries, onClose }: { entries: Entry[]; onClose
   const latest = new Map(newestFirst(entries).reverse().map((e) => [e.date, e]))
 
   return (
-    <Sheet label="Days you wrote" onClose={onClose}>
+    <Sheet label={t('Days you wrote')} onClose={onClose}>
       <Month start={now} cell={(day) => {
         const entry = latest.get(day)
         return {
-          label: entry ? ', open entry' : ', write an entry',
+          label: entry ? t(', open entry') : t(', write an entry'),
           className: `${entry ? 'wrote' : 'blank'}${day === now ? ' now' : ''}`,
           onClick: () => go(entry ? `/entry/${encodeURIComponent(entry.id)}` : day === now ? '/entry/new' : `/entry/new/${day}`),
         }
       }}>
         {(month) => (
           <dl className="stats">
-            <div><dt>Day streak</dt><dd>{currentStreak(written, now)}</dd></div>
-            <div><dt>Longest</dt><dd>{longestStreak(written)}</dd></div>
-            <div><dt>This month</dt><dd>{[...written].filter((d) => d.startsWith(month)).length}</dd></div>
+            <div><dt>{t('Day streak')}</dt><dd>{currentStreak(written, now)}</dd></div>
+            <div><dt>{t('Longest')}</dt><dd>{longestStreak(written)}</dd></div>
+            <div><dt>{t('This month')}</dt><dd>{[...written].filter((d) => d.startsWith(month)).length}</dd></div>
           </dl>
         )}
       </Month>
-      <p className="small muted">Filled days have an entry or a note. Tap one to open it, or tap an empty day to write for it.</p>
+      <p className="small muted">{t('Filled days have an entry or a note. Tap one to open it, or tap an empty day to write for it.')}</p>
     </Sheet>
   )
 }

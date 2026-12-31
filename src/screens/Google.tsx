@@ -3,20 +3,21 @@ import { account as savedAccount, join, previewJoin, signOut, sync, unsaved, use
 import { db } from '../db'
 import { ago } from '../lib/dates'
 import { endSession, signInUrl, type SyncProblem } from '../lib/drive'
+import { t, type Text } from '../text'
 import { Sheet, leaveTo } from '../ui'
-import { Clashes } from './Sync'
+import { Clashes } from './Settings'
 
-const changes = (n: number) => (n === 1 ? '1 change' : `${n} changes`)
+const count = (n: number, one: Text, many: Text) => (n === 1 ? t(one) : t(many, { n }))
 
 /** How signing in ended when it didn't work. The keys come from functions/api. */
-const RESULTS: Record<string, [title: string, text: string]> = {
+const RESULTS: Record<string, [title: Text, text: Text]> = {
   cancelled: ["You're not signed in", 'Nothing was changed.'],
   'no-drive': ['Remain needs a place for your journal', 'Sign in again and tick the box for Google Drive. Remain only sees its own folder there, not your files.'],
   failed: ["Signing in didn't work", 'Your journal is unchanged. Check your internet and try again.'],
   unavailable: ["Google sign-in isn't available here", 'Your journal still works on this device. Use export and import instead.'],
 }
 
-const PROBLEMS: Record<Exclude<SyncProblem, 'offline'>, [title: string, text: string]> = {
+const PROBLEMS: Record<Exclude<SyncProblem, 'offline'>, [title: Text, text: Text]> = {
   again: ['Sign in to keep syncing', 'Google needs you to sign in again. New entries are safe on this device until then.'],
   other: ["That's a different Google account", 'The journal on this device belongs to the account below. Sign in with that one to keep syncing.'],
   full: ['Your Google storage is full', 'New entries are safe on this device. They sync once there is space.'],
@@ -24,7 +25,7 @@ const PROBLEMS: Record<Exclude<SyncProblem, 'offline'>, [title: string, text: st
   failed: ["Couldn't sync", 'Everything is safe on this device. Remain will try again by itself.'],
 }
 
-export function GoogleButton({ label = 'Continue with Google', email, onError }: { label?: string; email?: string; onError: (result: string) => void }) {
+export function GoogleButton({ label = t('Continue with Google'), email, onError }: { label?: string; email?: string; onError: (result: string) => void }) {
   const [busy, setBusy] = useState(false)
   async function start() {
     setBusy(true)
@@ -126,16 +127,16 @@ export function GoogleCard({ result, onExport }: { result: string; onExport: () 
 
   if (cloud.account === undefined) return null
   const stopped = cloud.problem === 'again' || cloud.problem === 'other'
-  const [title, text] = cloud.problem === 'offline'
-    ? ['Waiting for internet', cloud.waiting
-      ? `${changes(cloud.waiting)} ${cloud.waiting === 1 ? 'is' : 'are'} saved on this device. ${cloud.waiting === 1 ? 'It syncs' : 'They sync'} when you're back online.`
-      : 'Everything on this device is already synced.']
-    : cloud.problem ? PROBLEMS[cloud.problem]
-      : [cloud.busy || cloud.waiting || !cloud.at ? 'Syncing…' : `Synced ${ago(cloud.at)}`, 'New entries, photos and tracker changes sync by themselves.']
+  const [title, text]: [string, string] = cloud.problem === 'offline'
+    ? [t('Waiting for internet'), cloud.waiting
+      ? count(cloud.waiting, "1 change is saved on this device. It syncs when you're back online.", "{n} changes are saved on this device. They sync when you're back online.")
+      : t('Everything on this device is already synced.')]
+    : cloud.problem ? [t(PROBLEMS[cloud.problem][0]), t(PROBLEMS[cloud.problem][1])]
+      : [cloud.busy || cloud.waiting || !cloud.at ? t('Syncing…') : t('Synced {ago}', { ago: ago(cloud.at) }), t('New entries, photos and tracker changes sync by themselves.')]
 
   return (
     <>
-      {problem && <div className="alert" role="alert"><strong>{RESULTS[problem]![0]}</strong><br />{RESULTS[problem]![1]}</div>}
+      {problem && <div className="alert" role="alert"><strong>{t(RESULTS[problem]![0])}</strong><br />{t(RESULTS[problem]![1])}</div>}
       {cloud.account ? (
         <section className="card action">
           <div role="status">
@@ -143,18 +144,18 @@ export function GoogleCard({ result, onExport }: { result: string; onExport: () 
             <p className="muted">{text}</p>
             <p className="muted">{cloud.account.email}</p>
           </div>
-          {stopped ? <GoogleButton label="Sign in again" email={cloud.account.email} onError={setProblem} /> : (
+          {stopped ? <GoogleButton label={t('Sign in again')} email={cloud.account.email} onError={setProblem} /> : (
             <div className="pair">
-              <button type="button" className="button quiet" disabled={busy} onClick={() => void askSignOut()}>Sign out</button>
-              <button type="button" className="button" disabled={cloud.busy} onClick={() => void sync()}>{cloud.problem ? 'Try again' : 'Sync now'}</button>
+              <button type="button" className="button quiet" disabled={busy} onClick={() => void askSignOut()}>{t('Sign out')}</button>
+              <button type="button" className="button" disabled={cloud.busy} onClick={() => void sync()}>{cloud.problem ? t('Try again') : t('Sync now')}</button>
             </div>
           )}
         </section>
       ) : (
         <section className="card action">
           <div>
-            <h2>Sync with Google</h2>
-            <p className="muted" role="status">{checking ? 'Checking your Google account…' : "Keep the same journal on all your devices. It's saved in your own Google Drive, and no one else using Remain can see it."}</p>
+            <h2>{t('Sync with Google')}</h2>
+            <p className="muted" role="status">{checking ? t('Checking your Google account…') : t("Keep the same journal on all your devices. It's saved in your own Google Drive, and no one else using Remain can see it.")}</p>
           </div>
           {!checking && <GoogleButton onError={setProblem} />}
         </section>
@@ -162,24 +163,24 @@ export function GoogleCard({ result, onExport }: { result: string; onExport: () 
 
       {open?.kind === 'join' && <JoinCheck preview={open.preview} onCancel={refuse} onJoin={() => void accept(open.preview)} />}
       {open?.kind === 'out' && (
-        <Sheet label="Sign out" onClose={close}>
-          <div><h2>Sign out on this device?</h2><p className="muted">{cloud.account?.email}</p></div>
-          <p>Your journal will be removed from this device. It stays in your Google Drive and comes back when you sign in again.</p>
-          {open.waiting > 0 && <p className="tile">{changes(open.waiting)} {open.waiting === 1 ? "isn't" : "aren't"} in Google yet, only in the file you exported.</p>}
-          {open.draft && <p className="tile">You have an entry you haven't saved yet. It will be lost.</p>}
+        <Sheet label={t('Sign out')} onClose={close}>
+          <div><h2>{t('Sign out on this device?')}</h2><p className="muted">{cloud.account?.email}</p></div>
+          <p>{t('Your journal will be removed from this device. It stays in your Google Drive and comes back when you sign in again.')}</p>
+          {open.waiting > 0 && <p className="tile">{count(open.waiting, "1 change isn't in Google yet, only in the file you exported.", "{n} changes aren't in Google yet, only in the file you exported.")}</p>}
+          {open.draft && <p className="tile">{t("You have an entry you haven't saved yet. It will be lost.")}</p>}
           <div className="pair">
-            <button type="button" className="button plain" onClick={close}>Cancel</button>
-            <button type="button" className="button" disabled={busy} onClick={() => void confirmSignOut()}>Sign out</button>
+            <button type="button" className="button plain" onClick={close}>{t('Cancel')}</button>
+            <button type="button" className="button" disabled={busy} onClick={() => void confirmSignOut()}>{t('Sign out')}</button>
           </div>
         </Sheet>
       )}
       {open?.kind === 'wait' && (
-        <Sheet label="Not synced yet" onClose={close}>
-          <div><h2>{changes(open.count)} {open.count === 1 ? "isn't" : "aren't"} synced yet</h2><p className="muted">{cloud.account?.email}</p></div>
-          <p>Signing out now would lose {open.count === 1 ? 'it' : 'them'}. Connect to the internet and sync, or export a file first.</p>
+        <Sheet label={t('Not synced yet')} onClose={close}>
+          <div><h2>{count(open.count, "1 change isn't synced yet", "{n} changes aren't synced yet")}</h2><p className="muted">{cloud.account?.email}</p></div>
+          <p>{t(open.count === 1 ? 'Signing out now would lose it. Connect to the internet and sync, or export a file first.' : 'Signing out now would lose them. Connect to the internet and sync, or export a file first.')}</p>
           <div className="pair">
-            <button type="button" className="button plain" onClick={close}>Cancel</button>
-            <button type="button" className="button" onClick={() => { close(); onExport() }}>Export journal</button>
+            <button type="button" className="button plain" onClick={close}>{t('Cancel')}</button>
+            <button type="button" className="button" onClick={() => { close(); onExport() }}>{t('Export journal')}</button>
           </div>
         </Sheet>
       )}
@@ -188,22 +189,22 @@ export function GoogleCard({ result, onExport }: { result: string; onExport: () 
 }
 
 function JoinCheck({ preview: { account, mine, theirs }, onCancel, onJoin }: { preview: JoinPreview; onCancel: () => void; onJoin: () => void }) {
-  const entries = (n: number) => (n === 1 ? '1 entry' : `${n} entries`)
+  const entries = (n: number) => count(n, '1 entry', '{n} entries')
   const rows = theirs
-    ? [['On this device', entries(mine.entries)], ['In your Google account', entries(theirs.entries)], ['Together', entries(theirs.together)]]
-    : [['Entries', mine.entries], ['Chapters read', mine.chapters]]
+    ? [[t('On this device'), entries(mine.entries)], [t('In your Google account'), entries(theirs.entries)], [t('Together'), entries(theirs.together)]]
+    : [[t('Entries'), mine.entries], [t('Chapters read'), mine.chapters]]
   return (
-    <Sheet label="Check before syncing" onClose={onCancel}>
+    <Sheet label={t('Check before syncing')} onClose={onCancel}>
       <div>
-        <h2>{theirs ? 'Put both journals together?' : 'Save this journal to your account?'}</h2>
+        <h2>{theirs ? t('Put both journals together?') : t('Save this journal to your account?')}</h2>
         <p className="muted">{account.email}</p>
       </div>
       <dl>{rows.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}</dl>
       {theirs && <Clashes summary={theirs.summary} />}
-      <p className="muted">Only continue if {theirs ? 'the journal on this device' : 'this journal'} is yours.{!theirs && ' It stays on this device too.'}</p>
+      <p className="muted">{theirs ? t('Only continue if the journal on this device is yours.') : t('Only continue if this journal is yours. It stays on this device too.')}</p>
       <div className="pair">
-        <button type="button" className="button plain" onClick={onCancel}>Cancel</button>
-        <button type="button" className="button" onClick={onJoin}>{theirs ? 'Put together' : 'Save and sync'}</button>
+        <button type="button" className="button plain" onClick={onCancel}>{t('Cancel')}</button>
+        <button type="button" className="button" onClick={onJoin}>{theirs ? t('Put together') : t('Save and sync')}</button>
       </div>
     </Sheet>
   )
